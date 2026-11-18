@@ -12,6 +12,7 @@ import OSLog
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let character: CharacterStore = .init()
+    let settingsWindow: SettingsWindowPresenter = .init()
 
     private let store: SessionStore = .init(bubbleDuration: Constants.bubbleDuration)
     private let onboarding: OnboardingStore = .init()
@@ -26,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for await isShown in Observations({ onboarding.isShown }) {
                 store.areBubblesShown = !isShown
             }
+        }
+        Task { [settingsWindow] in
+            await settingsWindow.hideFromDockOnClose()
         }
     }
 

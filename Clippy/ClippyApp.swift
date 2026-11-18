@@ -13,7 +13,7 @@ struct ClippyApp: App {
 
     var body: some Scene {
         MenuBarExtra("Toctoc", systemImage: Constants.menuBarSymbol) {
-            CharacterMenuView(store: appDelegate.character)
+            CharacterMenuView(store: appDelegate.character, settingsWindow: appDelegate.settingsWindow)
         }
         Settings {
             SettingsView(store: appDelegate.character)

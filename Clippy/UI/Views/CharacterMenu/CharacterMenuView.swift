@@ -9,16 +9,18 @@ import SwiftUI
 
 struct CharacterMenuView: View {
     private let store: CharacterStore
+    private let settingsWindow: SettingsWindowPresenter
 
-    init(store: CharacterStore) {
+    init(store: CharacterStore, settingsWindow: SettingsWindowPresenter) {
         self.store = store
+        self.settingsWindow = settingsWindow
     }
 
     var body: some View {
         CharacterPicker(store: store)
             .pickerStyle(.inline)
         Divider()
-        AccessoryMenu(store: store)
+        SettingsButton(settingsWindow: settingsWindow)
         QuitButton()
     }
 }
