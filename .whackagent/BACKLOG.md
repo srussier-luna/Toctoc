@@ -19,6 +19,12 @@ Truth lives in task file's `sprint:` field — this line = echo.
 
 <!-- grilled, ready — /wa-code -->
 <!-- - [Add Apple login](tasks/add-apple-login.md) · Login refacto -->
+- [Add notch mode](tasks/add-notch-mode.md)
+- [Add character resize](tasks/add-character-resize.md)
+- [Open sessions in terminal](tasks/open-sessions-in-terminal.md)
+- [Add CPU sweat](tasks/add-cpu-sweat.md)
+- [Add character reactions](tasks/add-character-reactions.md)
+- [Add character styles](tasks/add-pixel-art-style.md)
 
 ## Coding
 
