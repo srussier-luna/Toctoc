@@ -22,4 +22,4 @@
 - `AccessoryKind?` (nil = none), saved in UserDefaults key `accessory`; one for all characters. Spoon offered only for the cup (`CharacterStore`); leaving the cup drops it.
 - Drawings in `UI/Views/Accessories/<Name>/`; spot per character in `AccessoryLayout`, applied by `PlacedAccessoryView` (`AccessoryPlacement`, nil → nothing drawn).
 - Cup, otter and sprout draw the accessory inside their own moving group (accessory slot), so it follows their tilt; others get a plain overlay in `CharacterView`. All before shadow, motion and hop.
-- Menu: `AccessoryMenu` submenu « Accessoire » between the divider and « Quitter Toctoc ».
+- Picked in Réglages › Apparence (`AppearanceSettingsView`); the character also from the door menu (shared `CharacterPicker`).

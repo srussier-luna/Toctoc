@@ -33,6 +33,7 @@ One precise screen. Team names, in the discussion language. UI projects only.
 
 | Name | Also | Code | Means |
 |---|---|---|---|
+| Réglages | paramètres, préférences | `SettingsView` | fenêtre en onglets Apparence, Comportement, Effets ; ouverte par « Réglages… » (⌘,) |
 <!-- | Login screen | login page | `LoginView` | email + password, forgot-password link | -->
 
 ## Parts
@@ -42,8 +43,9 @@ A named piece of UI, reused or talked about on its own. UI projects only.
 | Name | Also | Code | On | Means |
 |---|---|---|---|---|
 | Personnage à l'écran | trombone | `ClippyView` | où on le pose (bas droit par défaut) | le personnage choisi, déplaçable |
-| Menu Toctoc | icône porte | `CharacterMenuView` | barre des menus | choix du personnage, sous-menu Accessoire, Quitter Toctoc |
+| Menu Toctoc | icône porte | `CharacterMenuView` | barre des menus | choix du personnage, Réglages…, Quitter Toctoc |
 | Présentation | onboarding | `OnboardingStore` | à la première ouverture, 5 bulles empilées | le personnage se présente et renvoie au guide (README) |
+| Pastille d'encoche | encoche, mode encoche | `NotchPillView` | en haut de l'écran du perso, mode Encoche | tête du perso à gauche de l'encoche, point de couleur à droite |
 | Bulle | | `BubbleView` | à côté du trombone, jusqu'à 3 empilées | message court d'une session |
 <!-- | Composer | editor | `ComposerView` | Inbox, Thread | writes or replies to a message | -->
 

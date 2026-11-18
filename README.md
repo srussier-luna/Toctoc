@@ -57,7 +57,7 @@ Toctoc écoute les hooks de Claude Code. Ajoute ce bloc dans `~/.claude/settings
 L'icône porte, dans la barre des menus :
 
 - **Personnage** : choisis ta tête (Trombone, Pépin, Plume, Noisette, Coton, Brindille, Rayure).
-- **Accessoire** : casquette, lunettes, bonnet, moustache…
+- **Réglages…** (⌘,) : accessoire (casquette, lunettes, bonnet, moustache…) et les autres réglages.
 - **Quitter Toctoc**.
 
 ## Bulles

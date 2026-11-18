@@ -40,6 +40,7 @@ Truth lives in task file's `sprint:` field — this line = echo.
 
 ## Done
 
+- [Add settings window](tasks/add-settings-window.md)
 - [Add first launch onboarding](tasks/add-first-launch-onboarding.md)
 - [Add character accessories](tasks/add-character-accessories.md)
 - [Keep finished bubbles](tasks/keep-finished-bubbles.md)
