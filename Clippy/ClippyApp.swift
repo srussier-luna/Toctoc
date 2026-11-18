@@ -15,6 +15,9 @@ struct ClippyApp: App {
         MenuBarExtra("Toctoc", systemImage: Constants.menuBarSymbol) {
             CharacterMenuView(store: appDelegate.character)
         }
+        Settings {
+            SettingsView(store: appDelegate.character)
+        }
     }
 }
 
