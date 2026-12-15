@@ -13,7 +13,6 @@ final class CharacterStore {
     var kind: CharacterKind {
         didSet {
             storage.save(kind)
-            dropUnavailableAccessory()
         }
     }
     var accessory: AccessoryKind? {
@@ -30,7 +29,7 @@ final class CharacterStore {
     @ObservationIgnored private let storage: CharacterStorage
 
     var accessories: [AccessoryKind] {
-        AccessoryKind.allCases.filter(isAvailable)
+        AccessoryKind.allCases
     }
 
     init(storage: CharacterStorage = .init()) {
@@ -38,18 +37,6 @@ final class CharacterStore {
         kind = storage.load() ?? Constants.defaultKind
         accessory = storage.loadAccessory()
         style = storage.loadStyle() ?? .original
-        dropUnavailableAccessory()
-    }
-
-    private func isAvailable(_ accessory: AccessoryKind) -> Bool {
-        accessory != .spoon || kind == .cup
-    }
-
-    private func dropUnavailableAccessory() {
-        guard let accessory, !isAvailable(accessory) else {
-            return
-        }
-        self.accessory = nil
     }
 }
 

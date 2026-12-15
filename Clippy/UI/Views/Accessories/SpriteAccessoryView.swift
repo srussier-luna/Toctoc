@@ -9,15 +9,17 @@ import SwiftUI
 
 struct SpriteAccessoryView: View {
     let kind: AccessoryKind
+    let character: CharacterKind
     let style: CharacterStyle
 
-    init(_ kind: AccessoryKind, style: CharacterStyle) {
+    init(_ kind: AccessoryKind, for character: CharacterKind, style: CharacterStyle) {
         self.kind = kind
+        self.character = character
         self.style = style
     }
 
     var body: some View {
-        SpriteImage(name: .init(kind, style: style), style: style, size: Constants.canvasSize)
+        SpriteImage(name: .init(kind, for: character, style: style), style: style, size: Constants.canvasSize)
     }
 }
 

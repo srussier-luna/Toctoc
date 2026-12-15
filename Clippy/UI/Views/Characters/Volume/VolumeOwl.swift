@@ -47,7 +47,7 @@ struct VolumeOwl: View {
                 VolumeBlush()
                     .offset(x: mirror * Constants.blushX, y: Constants.blushY)
             }
-            VolumeEyePairView(mood: mood)
+            VolumeEyePairView(.owl, mood: mood)
                 .offset(y: Constants.eyesY)
             VolumeShape(TriangleShape(), material: Constants.beak, gloss: Constants.beakGloss)
                 .frame(width: Constants.beakSize.width, height: Constants.beakSize.height)

@@ -19,7 +19,11 @@ struct CharacterStorage {
     }
 
     func loadAccessory() -> AccessoryKind? {
-        defaults.string(forKey: Constants.accessoryKey).flatMap(AccessoryKind.init(rawValue:))
+        let rawValue: String? = defaults.string(forKey: Constants.accessoryKey)
+        if rawValue == Constants.spoonAccessoryRawValue {
+            return .custom
+        }
+        return rawValue.flatMap(AccessoryKind.init(rawValue:))
     }
 
     func loadStyle() -> CharacterStyle? {
@@ -48,4 +52,5 @@ private extension Constants {
     static let accessoryKey: String = "accessory"
     static let styleKey: String = "style"
     static let cartoonStyleRawValue: String = "cartoon"
+    static let spoonAccessoryRawValue: String = "spoon"
 }

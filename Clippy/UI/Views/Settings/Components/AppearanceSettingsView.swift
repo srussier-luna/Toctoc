@@ -9,6 +9,7 @@ import SwiftUI
 
 struct AppearanceSettingsView: View {
     @Bindable private var store: CharacterStore
+    @Environment(\.openWindow) private var openWindow: OpenWindowAction
 
     init(store: CharacterStore) {
         self.store = store
@@ -22,7 +23,7 @@ struct AppearanceSettingsView: View {
                     Text("Aucun")
                         .tag(AccessoryKind?.none)
                     ForEach(store.accessories, id: \.self) { accessory in
-                        Text(AccessoryName(accessory).text)
+                        Text(AccessoryName(accessory, for: store.kind).text)
                             .tag(AccessoryKind?.some(accessory))
                     }
                 }
@@ -30,8 +31,16 @@ struct AppearanceSettingsView: View {
             }
             .pickerStyle(.menu)
             Section {
-                UpcomingPicker("Style", selection: Constants.style, options: Constants.styles)
-                    .pickerStyle(.menu)
+                Picker("Style", selection: $store.style) {
+                    ForEach(CharacterStyle.allCases, id: \.self) { style in
+                        Text(CharacterStyleName(style).text)
+                            .tag(style)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier(Constants.stylePickerIdentifier)
+                Button("Comparer les styles…", action: openComparison)
+                    .accessibilityIdentifier(Constants.compareStylesIdentifier)
                 UpcomingPicker("Taille", selection: Constants.size, options: Constants.sizes)
                     .pickerStyle(.segmented)
                 UpcomingPicker("Affichage", selection: Constants.display, options: Constants.displays)
@@ -40,12 +49,17 @@ struct AppearanceSettingsView: View {
         }
         .formStyle(.grouped)
     }
+
+    private func openComparison() {
+        openWindow(id: StyleComparisonWindow.id)
+        NSApplication.shared.activate()
+    }
 }
 
 private extension Constants {
     static let accessoryPickerIdentifier: String = "clippy.accessoryPicker"
-    static let style: String = "Original"
-    static let styles: [String] = ["Original"]
+    static let stylePickerIdentifier: String = "clippy.stylePicker"
+    static let compareStylesIdentifier: String = "clippy.compareStyles"
     static let size: String = "Moyen"
     static let sizes: [String] = ["Petit", "Moyen", "Grand"]
     static let display: String = "Personnage"

@@ -24,9 +24,22 @@ struct SpriteCharacter<Accessory: View>: View {
     var body: some View {
         SpriteImage(name: .init(kind, style: style, mood: mood), style: style, size: canvas.size)
             .overlay {
+                if mood == .idle {
+                    SpriteBlinkView(name: .init(blinking: kind, style: style), style: style, size: canvas.size)
+                }
+            }
+            .overlay {
                 accessory
                     .offset(canvas.accessoryAnchor)
+                    .frame(width: canvas.size.width, height: canvas.size.height)
+                    .scaleEffect(pose.scale, anchor: pose.anchor(in: canvas.size))
+                    .rotationEffect(pose.angle, anchor: pose.anchor(in: canvas.size))
+                    .offset(pose.shift)
             }
+    }
+
+    private var pose: SpriteAccessoryPose {
+        .init(kind, style: style, mood: mood)
     }
 
     private var canvas: CharacterCanvas {

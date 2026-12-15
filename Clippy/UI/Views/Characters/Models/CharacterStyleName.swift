@@ -12,7 +12,7 @@ struct CharacterStyleName {
         switch style {
         case .original: text = "Original"
         case .pixelArt: text = "Pixel art"
-        case .doodle: text = "Doodle"
+        case .doodle: text = "Dessin"
         case .threeDimensional: text = "3D"
         }
     }

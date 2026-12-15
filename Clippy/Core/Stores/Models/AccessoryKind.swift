@@ -14,5 +14,5 @@ enum AccessoryKind: String, CaseIterable, Sendable {
     case scarf
     case mustache
     case flower
-    case spoon
+    case custom
 }

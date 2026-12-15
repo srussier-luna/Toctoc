@@ -14,7 +14,18 @@ CHARACTER_SIZES = {
     "plant": (60, 76),
     "tiger": (60, 72),
 }
-ACCESSORIES = ["cap", "glasses", "bowTie", "headphones", "beanie", "scarf", "mustache", "flower", "spoon"]
+ACCESSORIES = ["cap", "glasses", "bowTie", "headphones", "beanie", "scarf", "mustache", "flower"]
+CUSTOM_ACCESSORIES = {
+    "paperclip": "post-it",
+    "otter": "starfish",
+    "owl": "book",
+    "cup": "spoon",
+    "cloud": "rainbow",
+    "plant": "wateringCan",
+    "tiger": "yarnBall",
+}
+MOODS = ["idle", "working", "finished", "waiting", "failed"]
+BLINK = "blink"
 ACCESSORY_SIZE = (64, 64)
 STYLE_FOLDERS = {"pixelArt": "PixelArt", "doodle": "Doodle"}
 FOLDER_INFO = {"info": {"author": "xcode", "version": 1}}
@@ -40,6 +51,15 @@ def save_character(image, kind, style, mood="idle"):
 def save_accessory(image, accessory, style):
     folder = CATALOG / "Accessories" / capitalized(accessory) / STYLE_FOLDERS[style]
     save_imageset(image, folder, accessory_name(accessory, style), pixel_size(ACCESSORY_SIZE))
+
+
+def custom_accessory_name(kind, style):
+    return f"custom-{kind}-{style}"
+
+
+def save_custom_accessory(image, kind, style):
+    folder = CATALOG / "Accessories" / "Custom" / STYLE_FOLDERS[style]
+    save_imageset(image, folder, custom_accessory_name(kind, style), pixel_size(ACCESSORY_SIZE))
 
 
 def capitalized(name):
@@ -68,10 +88,12 @@ def write_folder_info(folder):
 
 
 def contact_sheet(style, output, zoom=2):
-    cells = [character_path(kind, style) for kind in CHARACTER_SIZES] + [accessory_path(name, style) for name in ACCESSORIES]
+    cells = [character_path(kind, style, mood) for kind in CHARACTER_SIZES for mood in MOODS + [BLINK]]
+    cells += [accessory_path(name, style) for name in ACCESSORIES]
+    cells += [custom_accessory_path(kind, style) for kind in CUSTOM_ACCESSORIES]
     images = [Image.open(path) for path in cells if path.exists()]
     cell = max(max(image.size) for image in images) * zoom // SCALE * 2
-    columns = 8
+    columns = len(MOODS) + 1
     rows = (len(images) + columns - 1) // columns
     sheet = Image.new("RGBA", (columns * cell, rows * cell), (232, 236, 244, 255))
     for index, image in enumerate(images):
@@ -90,3 +112,8 @@ def character_path(kind, style, mood="idle"):
 def accessory_path(accessory, style):
     name = accessory_name(accessory, style)
     return CATALOG / "Accessories" / capitalized(accessory) / STYLE_FOLDERS[style] / f"{name}.imageset" / f"{name}.png"
+
+
+def custom_accessory_path(kind, style):
+    name = custom_accessory_name(kind, style)
+    return CATALOG / "Accessories" / "Custom" / STYLE_FOLDERS[style] / f"{name}.imageset" / f"{name}.png"

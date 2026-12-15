@@ -7,17 +7,32 @@
 
 import SwiftUI
 
-struct VolumePlant: View {
+struct VolumePlant<Accessory: View>: View {
     let mood: Mood
+
+    private let accessory: Accessory
+
+    init(mood: Mood, @ViewBuilder accessory: () -> Accessory) {
+        self.mood = mood
+        self.accessory = accessory()
+    }
 
     var body: some View {
         VStack(spacing: Constants.stemOverlap) {
             ZStack {
+                ZStack {
+                    VolumeShape(Capsule(), material: Constants.stem, gloss: Constants.stemGloss)
+                        .frame(width: Constants.flowerStemSize.width, height: Constants.flowerStemSize.height)
+                        .offset(y: Constants.flowerStemY)
+                    VolumePlantFlower()
+                        .offset(y: Constants.flowerY)
+                }
+                .opacity(mood == .finished ? 1 : 0)
                 leaf(material: Constants.leftLeaf, side: .left)
-                    .rotationEffect(.degrees(-Constants.restingLift), anchor: .trailing)
+                    .rotationEffect(.degrees(-leafLift), anchor: .trailing)
                     .offset(x: -Constants.leafX)
                 leaf(material: Constants.rightLeaf, side: .right)
-                    .rotationEffect(.degrees(Constants.restingLift), anchor: .leading)
+                    .rotationEffect(.degrees(leafLift), anchor: .leading)
                     .offset(x: Constants.leafX)
             }
             .frame(height: Constants.leavesHeight)
@@ -36,6 +51,22 @@ struct VolumePlant: View {
             }
         }
         .frame(width: Constants.size.width, height: Constants.size.height, alignment: .bottom)
+        .overlay {
+            accessory
+                .offset(y: leafRise)
+        }
+    }
+
+    private var leafLift: Double {
+        switch mood {
+        case .working: Constants.raisedLift
+        case .failed: Constants.droopLift
+        case .idle, .finished, .waiting: Constants.restingLift
+        }
+    }
+
+    private var leafRise: CGFloat {
+        Constants.eyeReach * (sin(Angle.degrees(leafLift).radians) - sin(Angle.degrees(Constants.restingLift).radians))
     }
 
     private func leaf(material: VolumeMaterial, side: EyeSide) -> some View {
@@ -45,7 +76,7 @@ struct VolumePlant: View {
             Capsule()
                 .fill(Constants.veinColor)
                 .frame(width: Constants.veinSize.width, height: Constants.veinSize.height)
-            VolumeEyeView(style: .init(mood: mood, side: side))
+            VolumeEyeView(expression: .init(.plant, mood: mood, side: side))
                 .offset(x: side == .left ? Constants.eyeShift : -Constants.eyeShift)
         }
     }
@@ -88,6 +119,12 @@ private extension Constants {
     static let eyeShift: CGFloat = 2
     static let leavesHeight: CGFloat = 32
     static let restingLift: Double = -6
+    static let raisedLift: Double = -18
+    static let droopLift: Double = 22
+    static let eyeReach: CGFloat = leafSize.width / 2 - eyeShift
+    static let flowerY: CGFloat = -18
+    static let flowerStemSize: CGSize = .init(width: 2.5, height: 18)
+    static let flowerStemY: CGFloat = -8
     static let stemSize: CGSize = .init(width: 4, height: 24)
     static let stemOverlap: CGFloat = -12
     static let potSize: CGSize = .init(width: 26, height: 18)

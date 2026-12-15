@@ -19,7 +19,8 @@ struct PlacedAccessoryView: View {
     }
 
     var body: some View {
-        if let accessory, let placement = AccessoryPlacement(character: character, accessory: accessory) {
+        if let accessory {
+            let placement: AccessoryPlacement = .init(character: character, accessory: accessory)
             styledAccessory(accessory)
                 .scaleEffect(placement.scale)
                 .rotationEffect(.degrees(placement.angle))
@@ -31,11 +32,11 @@ struct PlacedAccessoryView: View {
     private func styledAccessory(_ accessory: AccessoryKind) -> some View {
         switch style {
         case .original:
-            AccessoryView(accessory)
+            AccessoryView(accessory, for: character)
         case .pixelArt, .doodle:
-            SpriteAccessoryView(accessory, style: style)
+            SpriteAccessoryView(accessory, for: character, style: style)
         case .threeDimensional:
-            VolumeAccessoryView(accessory)
+            VolumeAccessoryView(accessory, for: character)
         }
     }
 }

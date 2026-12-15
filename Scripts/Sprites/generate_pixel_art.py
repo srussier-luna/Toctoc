@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from math import cos, hypot, radians, sin
+from math import atan2, cos, degrees, hypot, radians, sin
 
 from PIL import Image
 
@@ -35,6 +35,15 @@ def unrotate(x, y, angle, pivot):
     theta = radians(-angle)
     dx, dy = x - px, y - py
     return px + dx * cos(theta) - dy * sin(theta), py + dx * sin(theta) + dy * cos(theta)
+
+
+def turned(point, angle=0, pivot=(0, 0), shift=(0, 0)):
+    x, y = unrotate(*point, -angle, pivot)
+    return x + shift[0], y + shift[1]
+
+
+def moved(shape, angle=0, pivot=(0, 0), shift=(0, 0)):
+    return Shape(lambda x, y: shape.uv(*unrotate(x - shift[0], y - shift[1], angle, pivot)), shape.inside)
 
 
 def ellipse(cx, cy, w, h, angle=0, pivot=None):
@@ -153,6 +162,10 @@ def tone(material, u, v):
     return material.base
 
 
+def pattern_rows(pattern):
+    return pattern if isinstance(pattern, list) else pattern.strip("\n").split("\n")
+
+
 class Sprite:
     def __init__(self, size):
         self.width_pt, self.height_pt = size
@@ -194,12 +207,15 @@ class Sprite:
     def dot(self, x, y, color):
         self.set(*self.cell(x, y), color)
 
+    def origin(self, cx, cy, width, height):
+        return round((cx + self.width_pt / 2) / ART_PIXEL - width / 2), round((cy + self.height_pt / 2) / ART_PIXEL - height / 2)
+
     def stamp(self, pattern, palette, cx, cy):
-        rows = [row for row in pattern.strip("\n").split("\n")]
-        height, width = len(rows), len(rows[0])
-        i0 = round((cx + self.width_pt / 2) / ART_PIXEL - width / 2)
-        j0 = round((cy + self.height_pt / 2) / ART_PIXEL - height / 2)
-        for dj, row in enumerate(rows):
+        rows = pattern_rows(pattern)
+        self.stamp_at(rows, palette, *self.origin(cx, cy, len(rows[0]), len(rows)))
+
+    def stamp_at(self, pattern, palette, i0, j0):
+        for dj, row in enumerate(pattern_rows(pattern)):
             for di, key in enumerate(row):
                 if key in palette:
                     self.set(i0 + di, j0 + dj, palette[key])
@@ -224,14 +240,84 @@ oWWPPWWo
 .ogWWgo.
 ..oooo..
 """
+HAPPY_EYE = """
+..oooo..
+.oo..oo.
+oo....oo
+o......o
+"""
+CLOSED_EYE = """
+oo....oo
+.oooooo.
+"""
 EYE_PALETTE = {"o": (44, 34, 48), "W": (255, 255, 255), "g": (210, 216, 230), "P": (30, 24, 34), "h": (255, 255, 255)}
+EYE_SIZE = (8, 9)
 EYE_SPREAD = 10
 BLUSH = (246, 150, 162)
+WORKING_LOOK = (1, -1)
+FAILED_LOOK = (0, 2)
 
 
-def eyes(sprite, cx, cy, spread=EYE_SPREAD):
-    sprite.stamp(EYE, EYE_PALETTE, cx - spread, cy)
-    sprite.stamp(EYE, EYE_PALETTE, cx + spread, cy)
+@dataclass(frozen=True)
+class Face:
+    cx: float
+    cy: float
+    brow: tuple
+    spread: float = EYE_SPREAD
+    brow_width: int = 6
+    brow_thickness: int = 1
+    brow_shift: int = 0
+    raised_gap: int = 1
+    worried_gap: int = -1
+
+
+def looking(dx, dy):
+    rows = [list(row) for row in pattern_rows(EYE)]
+    inside = {(i, j) for j, row in enumerate(rows) for i, key in enumerate(row) if key in "WgPh"}
+    pupil = [(i, j, rows[j][i]) for i, j in inside if rows[j][i] in "Ph"]
+    for i, j, _ in pupil:
+        rows[j][i] = "W"
+    for i, j, key in pupil:
+        if (i + dx, j + dy) in inside:
+            rows[j + dy][i + dx] = key
+    return ["".join(row) for row in rows]
+
+
+EYES = {"idle": EYE, "working": looking(*WORKING_LOOK), "waiting": EYE, "failed": looking(*FAILED_LOOK)}
+
+
+def brow_pattern(face, mood, mirror):
+    width = face.brow_width
+    if mood == "waiting":
+        offsets = [1] + [0] * (width - 2) + [1]
+    else:
+        offsets = [round(2 * (width - 1 - c) / (width - 1)) for c in range(width)]
+        if mirror > 0:
+            offsets.reverse()
+    rows = [["."] * width for _ in range(max(offsets) + face.brow_thickness)]
+    for c, offset in enumerate(offsets):
+        for t in range(face.brow_thickness):
+            rows[offset + t][c] = "b"
+    return ["".join(row) for row in rows]
+
+
+def draw_face(sprite, face, mood):
+    width, height = EYE_SIZE
+    for mirror in (-1, 1):
+        i0, j0 = sprite.origin(face.cx + mirror * face.spread, face.cy, width, height)
+        if mood == catalog.BLINK:
+            sprite.stamp_at(CLOSED_EYE, EYE_PALETTE, i0, j0 + 4)
+        elif mood == "finished":
+            sprite.stamp_at(HAPPY_EYE, EYE_PALETTE, i0, j0 + 2)
+        else:
+            sprite.stamp_at(EYES[mood], EYE_PALETTE, i0, j0)
+        if mood not in ("waiting", "failed"):
+            continue
+        brow = brow_pattern(face, mood, mirror)
+        gap = face.raised_gap if mood == "waiting" else face.worried_gap
+        inset = (width - face.brow_width) // 2
+        bi = i0 + inset - face.brow_shift if mirror < 0 else i0 + width - face.brow_width - inset + face.brow_shift
+        sprite.stamp_at(brow, {"b": face.brow}, bi, j0 - gap - len(brow))
 
 
 def blush(sprite, cx, cy, spread):
@@ -239,8 +325,18 @@ def blush(sprite, cx, cy, spread):
         sprite.stamp("bb", {"b": BLUSH}, cx + mirror * spread, cy)
 
 
-def mouth(sprite, cx, cy, color):
-    sprite.stamp("m.m\n.m.", {"m": color}, cx, cy)
+def flat(color):
+    return Material(base=color, hi=color, shade=color, line=color)
+
+
+DROP = """
+.d.
+.d.
+dwd
+ddd
+.d.
+"""
+DROP_PALETTE = {"d": (74, 146, 236), "w": (196, 228, 255)}
 
 
 def turn(start, end, bulge, steps=14):
@@ -255,7 +351,7 @@ def turn(start, end, bulge, steps=14):
     return points
 
 
-def paperclip():
+def paperclip(mood):
     size = catalog.CHARACTER_SIZES["paperclip"]
     sprite = Sprite(size)
     w, h = size
@@ -286,11 +382,46 @@ def paperclip():
                 sprite.set(i, j, metal.shade)
             else:
                 sprite.set(i, j, metal.base)
-    eyes(sprite, 5, -30)
-    return sprite.image(size)
+    draw_face(sprite, Face(5, -30, brow=(30, 32, 48), brow_thickness=2), mood)
+    return sprite
 
 
-def otter():
+def shell(sprite, cx, cy):
+    pink = Material(base=(250, 196, 178), hi=(255, 228, 216), shade=(232, 160, 142), line=(168, 92, 82))
+    rib = (204, 116, 104)
+    w, h = 24, 18
+    edge = cy - h / 2 + h * 0.45
+    control = (cx, cy - h / 2 - h * 0.45)
+    arc = []
+    for k in range(13):
+        t = k / 12
+        arc.append(((1 - t) ** 2 * (cx - w / 2) + 2 * t * (1 - t) * control[0] + t * t * (cx + w / 2), (1 - t) ** 2 * edge + 2 * t * (1 - t) * control[1] + t * t * edge))
+    sprite.paint(polygon([(cx, cy + h / 2)] + arc), pink)
+    base = (cx, cy + h / 2)
+    ribs = Shape(lambda x, y: (x, y), lambda x, y: hypot(x - base[0], y - base[1]) > 4 and min(abs(degrees(atan2(x - base[0], base[1] - y)) - angle) for angle in (-40, -20, 0, 20, 40)) < 6)
+    sprite.paint(ribs, flat(rib), outline=False, only_on={pink.base, pink.hi, pink.shade})
+    sprite.paint(rounded_rect(cx, cy + h / 2 - 1, 8, 4, 1), pink)
+
+
+WATER = (86, 160, 232)
+WATER_DEEP = (64, 132, 212)
+WATER_FOAM = (196, 232, 255)
+
+
+def pool(sprite, top):
+    for j in range(sprite.rows):
+        for i in range(sprite.columns):
+            x, y = sprite.center(i, j)
+            surface = top + 1.2 * sin(x / 3)
+            if y < surface:
+                continue
+            if y < surface + ART_PIXEL:
+                sprite.set(i, j, WATER_FOAM)
+            else:
+                sprite.set(i, j, WATER if sprite.get(i, j) is None else WATER_DEEP)
+
+
+def otter(mood):
     size = catalog.CHARACTER_SIZES["otter"]
     sprite = Sprite(size)
     dark = Material(base=(104, 66, 39), hi=(134, 92, 58), shade=(80, 50, 29), line=(48, 28, 17))
@@ -301,29 +432,38 @@ def otter():
     nose = Material(base=(56, 34, 22), hi=(130, 98, 86), shade=(40, 24, 16), line=(32, 18, 12))
     for mirror in (-1, 1):
         sprite.paint(circle(mirror * 21, -25, 12), dark)
-        sprite.paint(circle(mirror * 21, -24, 5), Material(base=(190, 140, 102), hi=(190, 140, 102), shade=(170, 122, 86), line=(170, 122, 86)), outline=False, flat=True)
+        sprite.paint(circle(mirror * 21, -24, 5), flat((190, 140, 102)), outline=False)
     sprite.paint(ellipse(0, 16, 44, 42), body)
     sprite.paint(ellipse(0, 21, 28, 26), belly, outline=False)
     sprite.paint(ellipse(0, -14, 52, 42), head)
     for mirror in (-1, 1):
-        sprite.paint(ellipse(mirror * 9, 12, 10, 9), dark)
-        sprite.dot(mirror * 9 - 1, 10, dark.hi)
-    for mirror in (-1, 1):
         sprite.paint(circle(mirror * 6.5, -1, 16), cream, outline=False)
     sprite.paint(ellipse(0, -5, 10, 7), nose)
     sprite.dot(-2, -7, nose.hi)
-    mouth(sprite, 0, 3, (72, 44, 28))
     whisker = (250, 246, 238)
     for mirror in (-1, 1):
         for k, slope in enumerate((-0.25, 0, 0.25)):
             for step in range(3):
-                sprite.dot(mirror * (16 + step * 2), -2 + k * 3 + slope * step * 2 * mirror * mirror, whisker)
+                sprite.dot(mirror * (16 + step * 2), -2 + k * 3 + slope * step * 2, whisker)
     blush(sprite, 0, -6, 17)
-    eyes(sprite, 0, -19)
-    return sprite.image(size)
+    draw_face(sprite, Face(0, -19, brow=cream.hi, brow_width=6, raised_gap=0), mood)
+    if mood == "finished":
+        shell(sprite, 0, 19)
+    paws = {"working": ((-9, 9), (9, 15)), "finished": ((-13, 16), (13, 16))}.get(mood, ((-9, 12), (9, 12)))
+    for px, py in paws:
+        sprite.paint(ellipse(px, py, 10, 9), dark)
+        sprite.dot(px - 1, py - 2, dark.hi)
+    if mood == "working":
+        pool(sprite, 27)
+        for sx, sy in ((-16, 4), (-14, 2), (15, 10), (17, 8)):
+            sprite.dot(sx, sy, WATER_FOAM)
+    if mood == "failed":
+        for dx, dy in ((-26, -31), (-26.5, -2), (26.5, -2), (25.5, 9)):
+            sprite.stamp(DROP, DROP_PALETTE, dx, dy)
+    return sprite
 
 
-def owl():
+def owl(mood):
     size = catalog.CHARACTER_SIZES["owl"]
     sprite = Sprite(size)
     feather = Material(base=(130, 88, 56), hi=(160, 114, 76), shade=(106, 70, 44), line=(62, 38, 22))
@@ -331,112 +471,225 @@ def owl():
     wing = Material(base=(118, 80, 52), hi=(146, 104, 70), shade=(96, 64, 40), line=(62, 38, 22))
     belly = Material(base=(244, 226, 194), hi=(255, 242, 220), shade=(224, 200, 162), line=(184, 146, 104))
     beak = Material(base=(255, 164, 44), hi=(255, 206, 110), shade=(222, 122, 22), line=(150, 72, 14))
-    for mirror in (-1, 1):
-        cx = mirror * 15
-        sprite.paint(polygon([(cx + mirror * 4, -32), (cx + mirror * 6, -17), (cx - mirror * 7, -19)]), feather)
-    sprite.paint(circle(0, 0, 52), body)
-    sprite.paint(circle(0, 11, 30), belly, outline=False)
-    for row, (bx, by) in enumerate(((-6, 12), (6, 12), (0, 17), (-8, 20), (8, 20))):
-        sprite.stamp("v.v\n.v.", {"v": (210, 180, 140)}, bx, by)
-    for mirror in (-1, 1):
-        sprite.paint(capsule(mirror * 23, 6, 11, 21, angle=-mirror * 10), wing)
     disc = Material(base=(196, 150, 106), hi=(214, 172, 128), shade=(180, 134, 92), line=(124, 86, 56))
     for mirror in (-1, 1):
+        cx = mirror * 15
+        sprite.paint(polygon([(cx + mirror * 4, -26.5), (cx + mirror * 6, -17), (cx - mirror * 7, -19)]), feather)
+    sprite.paint(circle(0, 0, 52), body)
+    sprite.paint(circle(0, 11, 30), belly, outline=False)
+    for bx, by in ((-6, 12), (6, 12), (0, 17), (-8, 20), (8, 20)):
+        sprite.stamp("v.v\n.v.", {"v": (210, 180, 140)}, bx, by)
+    for mirror in (-1, 1):
+        if mood == "finished":
+            sprite.paint(capsule(mirror * 22.5, -3, 9, 21, angle=mirror * 28), wing)
+        else:
+            sprite.paint(capsule(mirror * 23, 6, 11, 21, angle=-mirror * 10), wing)
+    for mirror in (-1, 1):
         sprite.paint(circle(mirror * 10, -5, 22), disc, outline=False, flat=True)
-    eyes(sprite, 0, -5)
+    draw_face(sprite, Face(0, -5, brow=(46, 26, 14), brow_width=7, brow_thickness=2, brow_shift=1), mood)
     sprite.paint(polygon([(-4, 3), (4, 3), (0, 9)]), beak)
     blush(sprite, 0, 5, 17)
-    return sprite.image(size)
+    return sprite
 
 
-def cup():
+def cup(mood):
     size = catalog.CHARACTER_SIZES["cup"]
     sprite = Sprite(size)
     cx, cy = -5, 9
+    tilt, pivot, shift = (-22, (cx, cy + 4), (5, -8)) if mood == "failed" else (0, (0, 0), (0, 0))
+    place = lambda shape: moved(shape, tilt, pivot, shift)
+    at = lambda x, y: turned((x, y), tilt, pivot, shift)
     ceramic = Material(base=(244, 242, 238), hi=(255, 255, 255), shade=(214, 208, 202), deep=(188, 180, 172), line=(104, 94, 90))
     rim = Material(base=(232, 228, 222), hi=(255, 255, 255), shade=(206, 200, 192), line=(104, 94, 90))
     coffee = Material(base=(112, 68, 40), hi=(156, 104, 66), shade=(84, 50, 28), line=(70, 40, 22))
-    sprite.paint(ring(cx + 24, cy - 2, 10, 4.5), ceramic)
-    sprite.paint(rounded_rect(cx, cy + 4, 44, 32, 10, top_radius=0), ceramic)
-    sprite.paint(ellipse(cx, cy - 13, 44, 12), rim)
-    sprite.paint(ellipse(cx, cy - 12.5, 36, 7), coffee, outline=False)
-    sprite.dot(cx - 8, cy - 14, coffee.hi)
-    sprite.dot(cx - 6, cy - 14, coffee.hi)
+    empty = Material(base=(214, 208, 202), hi=(232, 228, 222), shade=(196, 188, 180), line=(170, 160, 152))
+    if mood == "working":
+        steam = (196, 200, 210)
+        for k, sx in enumerate((cx - 9, cx, cx + 9)):
+            sprite.stamp(".s\ns.\ns.\n.s\n.s\ns." if k % 2 else "s.\n.s\n.s\ns.\ns.\n.s", {"s": steam}, sx, cy - 25 + (k % 2) * 2)
+    if mood == "failed":
+        lip = at(cx - 21, cy - 13)
+        sprite.paint(ellipse(-15, 24.5, 30, 8), coffee)
+        sprite.paint(stroke([lip, (lip[0] - 1, lip[1] + 5), (lip[0], 23)], 6), coffee)
+        sprite.paint(stroke([lip, (lip[0] - 1, lip[1] + 5), (lip[0], 23)], 2), flat(coffee.hi), outline=False)
+        for dx in (-22, -20, -10, -8):
+            sprite.dot(dx, 23.5, coffee.hi)
+    handle = at(cx + 24, cy - 2)
+    sprite.paint(ring(handle[0], handle[1], 10, 4.5), ceramic)
+    sprite.paint(place(rounded_rect(cx, cy + 4, 44, 32, 10, top_radius=0)), ceramic)
+    sprite.paint(place(ellipse(cx, cy - 13, 44, 12)), rim)
+    sprite.paint(place(ellipse(cx, cy - 12.5, 36, 7)), empty if mood == "waiting" else coffee, outline=False)
+    if mood == "waiting":
+        sprite.paint(place(ellipse(cx, cy - 11.5, 22, 3)), flat(empty.shade), outline=False)
+    else:
+        for dx in (-8, -6):
+            sprite.dot(*at(cx + dx, cy - 14), coffee.hi)
     for k in range(4):
-        sprite.dot(cx - 19, cy - 2 + k * 2, ceramic.hi)
-    eyes(sprite, cx, cy + 5.75)
-    blush(sprite, cx, cy + 13, 15)
-    mouth(sprite, cx, cy + 16, (96, 60, 44))
-    return sprite.image(size)
+        sprite.dot(*at(cx - 19, cy - 2 + k * 2), ceramic.hi)
+    fx, fy = at(cx, cy + 5.75)
+    bx, by = at(cx, cy + 13)
+    draw_face(sprite, Face(fx, fy, brow=coffee.line, brow_width=5), mood)
+    blush(sprite, bx, by, 15)
+    return sprite
 
 
-def cloud():
+def cloud(mood):
     size = catalog.CHARACTER_SIZES["cloud"]
     sprite = Sprite(size)
-    puff = Material(base=(242, 246, 252), hi=(255, 255, 255), shade=(210, 222, 240), deep=(186, 200, 226), line=(102, 118, 160))
-    shapes = [circle(-12, 1, 27), circle(4, -6, 33), circle(17, 4, 23), capsule(0, 7, 58, 20)]
+    if mood == "failed":
+        puff = Material(base=(196, 202, 214), hi=(222, 226, 236), shade=(170, 178, 194), deep=(150, 158, 178), line=(84, 92, 118))
+    else:
+        puff = Material(base=(242, 246, 252), hi=(255, 255, 255), shade=(210, 222, 240), deep=(186, 200, 226), line=(102, 118, 160))
+    if mood == "finished":
+        sun = Material(base=(255, 208, 52), hi=(255, 240, 150), shade=(246, 172, 30), line=(196, 112, 20))
+        for angle in range(0, 360, 45):
+            sprite.paint(stroke([(-17 + 10 * cos(radians(angle)), -20 + 10 * sin(radians(angle))), (-17 + 13 * cos(radians(angle)), -20 + 13 * sin(radians(angle)))], 2.2), flat(sun.shade), outline=False)
+        sprite.paint(circle(-17, -20, 15), sun)
+    shapes = [circle(-12, 1, 27), circle(4, -6, 33), circle(17, 4, 23), capsule(0, 7, 56, 20)]
     sprite.paint(union(shapes, (2, 0, 58, 40)), puff)
     for x, y in ((-2, 0), (0, -2), (2, -4)):
         sprite.dot(-12 + x, -3 + y, puff.shade)
-    eyes(sprite, 1, 3.75)
+    draw_face(sprite, Face(1, 3.75, brow=(64, 74, 116), brow_width=5, brow_thickness=2), mood)
     blush(sprite, 1, 12, 16)
-    mouth(sprite, 1, 14, (92, 92, 120))
-    return sprite.image(size)
+    if mood == "failed":
+        rain = {"r": (74, 140, 228), "l": (170, 210, 255)}
+        for rx, ry in ((-13, 23), (1, 23), (15, 23), (-6, 29), (8, 29)):
+            sprite.stamp("l\nr\nr", rain, rx, ry)
+    return sprite
 
 
-def plant():
+def plant(mood):
     size = catalog.CHARACTER_SIZES["plant"]
     sprite = Sprite(size)
     left = Material(base=(108, 190, 98), hi=(162, 226, 132), shade=(80, 156, 78), deep=(60, 128, 62), line=(34, 86, 46))
     right = Material(base=(92, 174, 88), hi=(146, 214, 122), shade=(70, 142, 70), deep=(54, 116, 58), line=(34, 86, 46))
     stem = Material(base=(78, 150, 78), hi=(110, 182, 100), shade=(58, 120, 62), line=(34, 86, 46))
     pot = Material(base=(220, 124, 78), hi=(244, 166, 116), shade=(180, 90, 52), deep=(152, 72, 40), line=(98, 44, 26))
+    droop = -20 if mood == "failed" else 0
+    raise_ = 16 if mood == "working" else 0
+    face = Face(0, 5.5, brow=(22, 64, 32), spread=12, brow_width=5, brow_thickness=2)
     sprite.paint(capsule(0, 20, 5, 26), stem)
     sprite.paint(polygon([(-13, 22), (13, 22), (9.1, 38), (-9.1, 38)]), pot)
     sprite.paint(rounded_rect(0, 23.5, 30, 7, 1.5), pot)
-    sprite.paint(leaf(-16, 4, 34, 26, 6, (1, 4)), left)
-    sprite.paint(leaf(16, 4, 34, 26, -6, (-1, 4)), right)
-    for k in range(3):
-        sprite.dot(-27 + k * 2, 2.5 + k * 0.6, left.shade)
-        sprite.dot(27 - k * 2, 2.5 + k * 0.6, right.shade)
-    eyes(sprite, 0, 5.5, spread=12)
-    return sprite.image(size)
+    if mood == "finished":
+        sprite.paint(capsule(0, -4, 3, 18), stem)
+    for mirror, material in ((-1, left), (1, right)):
+        stem_pivot, eye_pivot = (-mirror, 4), (mirror * face.spread, face.cy)
+        lean = -mirror * (6 + droop)
+        sprite.paint(moved(leaf(mirror * 15, 4, 30, 26, lean, stem_pivot), -mirror * raise_, eye_pivot), material)
+        for k in range(3):
+            vein = turned((mirror * (25 - k * 2), 2.5 + k * 0.6), lean, stem_pivot)
+            sprite.dot(*turned(vein, -mirror * raise_, eye_pivot), material.shade)
+    if mood == "finished":
+        petal = Material(base=(255, 134, 174), hi=(255, 196, 216), shade=(232, 98, 144), line=(164, 50, 92))
+        heart = Material(base=(255, 214, 64), hi=(255, 240, 150), shade=(230, 172, 30), line=(164, 104, 20))
+        for angle in (0, 72, 144, 216, 288):
+            sprite.paint(ellipse(0, -21, 7, 9, angle=angle, pivot=(0, -15)), petal)
+        sprite.paint(circle(0, -15, 6), heart)
+    draw_face(sprite, face, mood)
+    return sprite
 
 
-def tiger():
+def tiger(mood):
     size = catalog.CHARACTER_SIZES["tiger"]
     sprite = Sprite(size)
     fur = Material(base=(250, 158, 52), hi=(255, 198, 108), shade=(226, 124, 32), deep=(198, 98, 24), line=(120, 54, 18))
     ear = Material(base=(232, 124, 34), hi=(250, 160, 60), shade=(204, 100, 24), line=(120, 54, 18))
     cream = Material(base=(253, 244, 230), hi=(255, 255, 248), shade=(236, 218, 196), line=(184, 132, 90))
-    stripe = Material(base=(60, 36, 24), hi=(60, 36, 24), shade=(60, 36, 24), line=(60, 36, 24))
+    stripe = flat((60, 36, 24))
     nose = Material(base=(232, 118, 118), hi=(255, 176, 176), shade=(200, 88, 92), line=(140, 56, 60))
-    sprite.paint(capsule(14, 12, 7, 28, angle=28, pivot=(14, 26)), fur)
-    sprite.paint(capsule(14, 1.5, 7, 7, angle=28, pivot=(14, 26)), stripe, outline=False, only_on=None)
+    if mood == "working":
+        tail = [(14, 28), (22, 23), (26, 15), (26.5, 8), (24, 2)]
+        sprite.paint(stroke(tail, 7), fur)
+        sprite.paint(stroke(tail[-2:], 7), stripe, outline=False, only_on={fur.base, fur.shade, fur.deep, fur.hi})
+        for mx, my in ((19, 1), (20, -1), (21, 4)):
+            sprite.dot(mx, my, fur.line)
+    else:
+        sprite.paint(capsule(14, 12, 7, 28, angle=28, pivot=(14, 26)), fur)
+        sprite.paint(capsule(14, 1.5, 7, 7, angle=28, pivot=(14, 26)), stripe, outline=False)
     for mirror in (-1, 1):
-        sprite.paint(circle(mirror * 19, -31, 14), ear)
-        sprite.paint(circle(mirror * 19, -30, 6), cream, outline=False, flat=True)
+        if mood == "failed":
+            sprite.paint(ellipse(mirror * 24, -14, 14, 9, angle=mirror * 35), ear)
+            sprite.paint(ellipse(mirror * 24, -14, 7, 4, angle=mirror * 35), cream, outline=False, flat=True)
+        else:
+            sprite.paint(circle(mirror * 19, -29, 14), ear)
+            sprite.paint(circle(mirror * 19, -28, 6), cream, outline=False, flat=True)
     sprite.paint(ellipse(0, 17, 44, 38), fur)
     sprite.paint(ellipse(0, 22, 26, 24), cream, outline=False)
     body_colors = {fur.base, fur.shade, fur.deep, fur.hi}
     for mirror in (-1, 1):
         for sx, sy in ((17, 14), (18, 24)):
             sprite.paint(capsule(mirror * sx, sy, 3.5, 9, angle=mirror * 25), stripe, outline=False, only_on=body_colors)
-        sprite.paint(ellipse(mirror * 10, 33, 14, 9), fur)
+        sprite.paint(ellipse(mirror * 10, 31.5, 14, 9), fur)
     sprite.paint(ellipse(0, -13, 54, 44), fur)
-    head_colors = {fur.base, fur.shade, fur.deep, fur.hi}
     for angle, sx in ((0, 0), (-25, -6), (25, 6)):
-        sprite.paint(capsule(sx, -31, 3.5, 9, angle=angle), stripe, outline=False, only_on=head_colors)
+        sprite.paint(capsule(sx, -31, 3.5, 9, angle=angle), stripe, outline=False, only_on=body_colors)
     for mirror in (-1, 1):
         for sy, angle in ((-18, -12), (-11, 0), (-4, 12)):
-            sprite.paint(capsule(mirror * 24, sy, 9, 3.5, angle=mirror * angle), stripe, outline=False, only_on=head_colors)
+            sprite.paint(capsule(mirror * 24, sy, 9, 3.5, angle=mirror * angle), stripe, outline=False, only_on=body_colors)
     for mirror in (-1, 1):
         sprite.paint(circle(mirror * 6.5, 0, 16), cream, outline=False)
     sprite.paint(ellipse(0, -4, 10, 7), nose)
-    mouth(sprite, 0, 4, (120, 54, 40))
+    if mood == "finished":
+        sprite.stamp("m....m\n.mmmm.", {"m": stripe.base}, 0, 7)
     blush(sprite, 0, -6, 17)
-    eyes(sprite, 0, -18.25)
-    return sprite.image(size)
+    draw_face(sprite, Face(0, -18.25, brow=cream.hi, brow_width=5, raised_gap=0, worried_gap=0), mood)
+    return sprite
+
+
+BADGE_INK = (40, 36, 52)
+BADGE_ON_LEFT = {"paperclip"}
+BADGES = {
+    "working": ("""
+.kkkkk.
+.kSSSk.
+.kSsSk.
+.kkkkk.
+kGGGGGk
+kkkkkkk
+""", {"k": BADGE_INK, "S": (86, 164, 246), "s": (186, 226, 255), "G": (204, 210, 222)}),
+    "finished": ("""
+..kkk..
+.kGGGk.
+kGGGGWk
+kWGGWGk
+kGWWGGk
+.kGGGk.
+..kkk..
+""", {"k": (26, 98, 46), "G": (78, 196, 98), "W": (255, 255, 255)}),
+    "waiting": ("""
+..kkk..
+.kWkWk.
+kWWkWWk
+kWWkkWk
+kWWWWWk
+.kWWWk.
+..kkk..
+""", {"k": (150, 82, 24), "W": (255, 244, 214)}),
+    "failed": ("""
+..k..
+.kBk.
+.kBk.
+kBBBk
+kWBBk
+kBBBk
+.kkk.
+""", {"k": (36, 78, 150), "B": (104, 176, 250), "W": (230, 244, 255)}),
+}
+
+
+def badge(sprite, mood, on_left=False):
+    if mood not in BADGES:
+        return
+    pattern, palette = BADGES[mood]
+    rows = pattern_rows(pattern)
+    sprite.stamp_at(rows, palette, 1 if on_left else sprite.columns - len(rows[0]) - 1, 1)
+
+
+def character(kind, mood):
+    sprite = CHARACTERS[kind](mood)
+    badge(sprite, mood, on_left=kind in BADGE_ON_LEFT)
+    return sprite.image(catalog.CHARACTER_SIZES[kind])
 
 
 def accessory_sprite():
@@ -559,15 +812,106 @@ def spoon():
     return sprite.image(catalog.ACCESSORY_SIZE)
 
 
+
+
+def post_it():
+    sprite = accessory_sprite()
+    paper = Material(base=(255, 226, 84), hi=(255, 242, 160), shade=(244, 204, 58), line=(176, 128, 26))
+    strip = flat((250, 204, 52))
+    fold = Material(base=(230, 184, 44), hi=(244, 206, 80), shade=(214, 164, 34), line=(176, 128, 26))
+    side = 38
+    sprite.paint(polygon([(-side / 2, -side / 2), (side / 2, -side / 2), (side / 2, side / 2 - 8), (side / 2 - 8, side / 2), (-side / 2, side / 2)]), paper)
+    sprite.paint(rounded_rect(0, -side / 2 + 4, side, 8, 0), strip, outline=False, only_on={paper.base, paper.hi, paper.shade})
+    sprite.paint(polygon([(side / 2 - 8, side / 2 - 8), (side / 2, side / 2 - 8), (side / 2 - 8, side / 2)]), fold)
+    for k, width in enumerate((24, 20, 14)):
+        sprite.paint(rounded_rect(-side / 2 + 6 + width / 2, -2 + k * 7, width, 2, 0), flat((170, 136, 60)), outline=False)
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
+def starfish():
+    sprite = accessory_sprite()
+    orange = Material(base=(252, 150, 70), hi=(255, 196, 120), shade=(240, 116, 48), deep=(222, 92, 36), line=(160, 62, 26))
+    points = []
+    for k in range(10):
+        radius = 21.5 if k % 2 == 0 else 10.3
+        angle = radians(-90 + k * 36)
+        points.append((radius * cos(angle), 2 + radius * sin(angle)))
+    sprite.paint(polygon(points), orange)
+    for dx, dy in ((0, -9.5), (9, -3), (5.6, 7.7), (-5.6, 7.7), (-9, -3), (0, 0)):
+        sprite.dot(dx, dy + 2, (255, 226, 180))
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
+def book():
+    sprite = accessory_sprite()
+    cover = Material(base=(84, 140, 236), hi=(140, 186, 255), shade=(62, 112, 210), deep=(50, 96, 190), line=(28, 56, 124))
+    pages = Material(base=(250, 244, 228), hi=(255, 255, 248), shade=(232, 222, 200), line=(150, 132, 104))
+    spine = flat((40, 76, 162))
+    sprite.paint(rounded_rect(1.5, 1.5, 30, 37, 3), pages)
+    for k in range(3):
+        sprite.paint(rounded_rect(15.5, -8 + k * 8, 2, 4, 0), flat(pages.shade), outline=False)
+    sprite.paint(rounded_rect(-1.5, -1.5, 30, 37, 3), cover)
+    sprite.paint(rounded_rect(-13, -1.5, 5, 37, 0), spine, outline=False, only_on={cover.base, cover.hi, cover.shade, cover.deep})
+    sprite.paint(capsule(3, -10, 14, 4), flat((250, 234, 178)), outline=False)
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
+def rainbow():
+    sprite = accessory_sprite()
+    bands = [(250, 92, 92), (255, 188, 76), (118, 204, 112), (96, 158, 250)]
+    cy, outer = 8.5, 20
+    arc = Shape(lambda x, y: (x / outer, (y - cy) / outer), lambda u, v: v <= 0 and 0.2 < hypot(u, v) <= 1)
+    blank = (255, 0, 255)
+    sprite.paint(arc, Material(base=blank, hi=blank, shade=blank, line=(112, 70, 104)))
+    for k, color in enumerate(bands):
+        band = Shape(lambda x, y: (x, y), lambda x, y, k=k: outer - 4 * (k + 1) < hypot(x, y - cy) <= outer - 4 * k)
+        sprite.paint(band, flat(color), outline=False, only_on={blank})
+    puff = Material(base=(250, 252, 255), hi=(255, 255, 255), shade=(218, 226, 240), line=(110, 124, 160))
+    for mirror in (-1, 1):
+        px = mirror * 16
+        sprite.paint(union([circle(px - 3.5, 9, 9), circle(px + 3.5, 9, 9), circle(px, 5.5, 10)], (px, 7.5, 16, 12)), puff)
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
+def watering_can():
+    sprite = accessory_sprite()
+    tin = Material(base=(104, 186, 238), hi=(170, 222, 255), shade=(76, 150, 214), deep=(62, 130, 196), line=(30, 74, 132))
+    dark = Material(base=(58, 128, 194), hi=(96, 160, 220), shade=(46, 108, 172), line=(30, 74, 132))
+    sprite.paint(stroke([(-7 + 9 * cos(radians(a)), -5 - 9 * sin(radians(a))) for a in range(0, 181, 15)], 4), dark)
+    sprite.paint(capsule(10, -1, 18, 5, angle=-35), dark)
+    sprite.paint(ellipse(17.5, -6.5, 5, 10, angle=-35), dark)
+    sprite.paint(rounded_rect(-7, 4, 24, 22, 5), tin)
+    sprite.paint(capsule(-15, 4, 3, 12), flat(tin.hi), outline=False)
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
+def yarn_ball():
+    sprite = accessory_sprite()
+    wool = Material(base=(176, 122, 230), hi=(214, 176, 250), shade=(144, 92, 204), deep=(118, 72, 180), line=(70, 38, 120))
+    strand = (232, 206, 255)
+    sprite.paint(stroke([(7, 7), (12, 12), (17, 12), (20, 15)], 3), Material(base=(196, 150, 240), hi=(196, 150, 240), shade=(196, 150, 240), line=wool.line))
+    sprite.paint(circle(-4, -3, 30), wool)
+    inside = {wool.base, wool.hi, wool.shade, wool.deep}
+    for angle in (-35, 15, 60):
+        a = radians(angle)
+        curve = [(-4 + 12 * cos(radians(t)) * cos(a) - 6.5 * sin(radians(t)) * sin(a), -3 + 12 * cos(radians(t)) * sin(a) + 6.5 * sin(radians(t)) * cos(a)) for t in range(10, 171, 10)]
+        sprite.paint(stroke(curve, 2.4), flat(strand), outline=False, only_on=inside)
+    return sprite.image(catalog.ACCESSORY_SIZE)
+
+
 CHARACTERS = {"paperclip": paperclip, "otter": otter, "owl": owl, "cup": cup, "cloud": cloud, "plant": plant, "tiger": tiger}
-ACCESSORIES = {"cap": cap, "glasses": glasses, "bowTie": bow_tie, "headphones": headphones, "beanie": beanie, "scarf": scarf, "mustache": mustache, "flower": flower, "spoon": spoon}
+ACCESSORIES = {"cap": cap, "glasses": glasses, "bowTie": bow_tie, "headphones": headphones, "beanie": beanie, "scarf": scarf, "mustache": mustache, "flower": flower}
+CUSTOM_ACCESSORIES = {"post-it": post_it, "starfish": starfish, "book": book, "spoon": spoon, "rainbow": rainbow, "wateringCan": watering_can, "yarnBall": yarn_ball}
 
 
 def main():
-    for kind, draw in CHARACTERS.items():
-        catalog.save_character(draw(), kind, STYLE)
+    for kind in CHARACTERS:
+        for mood in catalog.MOODS + [catalog.BLINK]:
+            catalog.save_character(character(kind, mood), kind, STYLE, mood)
     for name, draw in ACCESSORIES.items():
         catalog.save_accessory(draw(), name, STYLE)
+    for kind, name in catalog.CUSTOM_ACCESSORIES.items():
+        catalog.save_custom_accessory(CUSTOM_ACCESSORIES[name](), kind, STYLE)
 
 
 if __name__ == "__main__":

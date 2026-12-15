@@ -14,6 +14,25 @@ STEP = 1.4
 WAVELENGTH = 7.0
 SEEDS = random.Random(7)
 FILL_OFFSET = (0.35, 0.3)
+BADGE_SIZE = 12
+LEAF_ANGLES = {"idle": 6, "working": 18, "failed": -22}
+TIPPED_CUP_ANGLE = -28
+TIPPED_CUP_SCALE = 0.8
+TIPPED_CUP_SHIFT = (9, -5)
+BADGE_INSET = 7.6
+EYE_LOOKS = {
+    "idle": ("open", (0.3, 1.5)),
+    "blink": ("closed", (0, 0)),
+    "working": ("open", (2.2, 1.2)),
+    "finished": ("happy", (0, 0)),
+    "waiting": ("open", (0.3, -0.4)),
+    "failed": ("open", (0.3, 3.1)),
+}
+
+
+class Brow:
+    def __init__(self, color, length=8, thickness=2.2, arch=0.6, shift=0, gap=0):
+        self.color, self.length, self.thickness, self.arch, self.shift, self.gap = color, length, thickness, arch, shift, gap
 
 
 def rgb(value):
@@ -442,31 +461,117 @@ def arc_line(ctx, cx, cy, radius, start, end, color, width, alpha=1):
     ctx.stroke()
 
 
-def eye(ctx, cx, cy):
+def eye(ctx, cx, cy, mood="idle"):
+    look, (px, py) = EYE_LOOKS[mood]
+    if look == "closed":
+        ctx.new_path()
+        ctx.move_to(cx - 5.2, cy + 1.2)
+        quad_to(ctx, (cx, cy + 4.6), (cx + 5.2, cy + 1.2))
+        ctx.set_source_rgb(*INK)
+        ctx.set_line_width(1.5)
+        ctx.stroke()
+        return
+    if look == "happy":
+        ctx.new_path()
+        ctx.move_to(cx - 5.4, cy + 2.6)
+        quad_to(ctx, (cx, cy - 5.4), (cx + 5.4, cy + 2.6))
+        ctx.set_source_rgb(*INK)
+        ctx.set_line_width(1.7)
+        ctx.stroke()
+        return
     paint(ctx, ellipse(cx, cy, 12.6, 14.6), solid((1, 1, 1)), INK, 1.1)
-    paint(ctx, ellipse(cx + 0.3, cy + 1.5, 7.2, 7.8), solid(INK))
-    paint(ctx, circle(cx - 1.3, cy - 0.3, 2.6), solid((1, 1, 1)))
+    paint(ctx, ellipse(cx + px, cy + py, 7.2, 7.8), solid(INK))
+    paint(ctx, circle(cx + px - 1.6, cy + py - 1.8, 2.6), solid((1, 1, 1)))
 
 
-def eyes(ctx, cx, cy):
-    eye(ctx, cx - EYE_SPACING, cy)
-    eye(ctx, cx + EYE_SPACING, cy)
+def brow_shape(cx, cy, length, thickness, angle, arch):
+    def path(ctx):
+        ctx.save()
+        ctx.translate(cx, cy)
+        ctx.rotate(math.radians(angle))
+        ctx.move_to(-length / 2, 0)
+        quad_to(ctx, (0, -arch * 2 - thickness), (length / 2, 0))
+        quad_to(ctx, (0, -arch * 2 + thickness), (-length / 2, 0))
+        ctx.close_path()
+        ctx.restore()
+    return path
+
+
+def brow(ctx, cx, cy, side, mood, style):
+    if mood == "waiting":
+        angle, y = side * -4, cy - 12.6
+    elif mood == "failed":
+        angle, y = side * 20, cy - 10.4
+    else:
+        return
+    paint(ctx, brow_shape(cx + side * style.shift, y + style.gap, style.length, style.thickness, angle, style.arch), solid(style.color))
+
+
+def eyes(ctx, cx, cy, mood="idle", style=None):
+    for side in (-1, 1):
+        eye(ctx, cx + side * EYE_SPACING, cy, mood)
+        if style is not None:
+            brow(ctx, cx + side * EYE_SPACING, cy, side, mood, style)
+
+
+def teardrop(cx, cy, width, height, angle=0):
+    def path(ctx):
+        radius = width / 2
+        center = height / 2 - radius
+        ctx.save()
+        ctx.translate(cx, cy)
+        ctx.rotate(math.radians(angle))
+        ctx.move_to(0, -height / 2)
+        ctx.curve_to(radius * 0.35, -height / 2 + (height - radius) * 0.4, radius, center - radius * 0.5, radius, center)
+        ctx.arc(0, center, radius, 0, math.pi)
+        ctx.curve_to(-radius, center - radius * 0.5, -radius * 0.35, -height / 2 + (height - radius) * 0.4, 0, -height / 2)
+        ctx.close_path()
+        ctx.restore()
+    return path
+
+
+def motion_arc(ctx, cx, cy, radius, start, end, alpha=0.8):
+    arc_line(ctx, cx, cy, radius, start, end, INK, 0.7, alpha)
+
+
+def badge(ctx, size, mood):
+    if mood not in BADGES:
+        return
+    cx, cy = size[0] / 2 - BADGE_INSET, -size[1] / 2 + BADGE_INSET
+    BADGES[mood](ctx, cx, cy)
+
+
+def laptop_badge(ctx, cx, cy):
+    paint(ctx, circle(cx, cy, BADGE_SIZE), solid(rgb((255, 250, 238))), INK, 0.9)
+    paint(ctx, rounded_rect(cx, cy - 1, 7, 4.8, 0.8), solid(rgb((150, 200, 245))), rgb((60, 70, 90)), 0.7)
+    paint(ctx, polygon([(cx - 4.8, cy + 1.9), (cx + 4.8, cy + 1.9), (cx + 5.6, cy + 3.3), (cx - 5.6, cy + 3.3)]), solid(rgb((196, 202, 214))), rgb((60, 70, 90)), 0.7)
+
+
+def check_badge(ctx, cx, cy):
+    paint(ctx, circle(cx, cy, BADGE_SIZE), solid(rgb((222, 246, 214))), INK, 0.9)
+    stroke_line(ctx, [(cx - 3.1, cy + 0.1), (cx - 0.9, cy + 2.6), (cx + 3.3, cy - 2.6)], rgb((70, 186, 80)), 1.9)
+
+
+def clock_badge(ctx, cx, cy):
+    paint(ctx, circle(cx, cy, BADGE_SIZE), solid(rgb((255, 250, 238))), INK, 0.9)
+    for angle in (0, 90, 180, 270):
+        radians = math.radians(angle)
+        stroke_line(ctx, [(cx + 3.6 * math.cos(radians), cy + 3.6 * math.sin(radians)), (cx + 4.4 * math.cos(radians), cy + 4.4 * math.sin(radians))], INK, 0.6, 0.8)
+    stroke_line(ctx, [(cx, cy), (cx, cy - 3.2)], INK, 0.9)
+    stroke_line(ctx, [(cx, cy), (cx + 2.4, cy + 0.6)], INK, 0.9)
+    paint(ctx, circle(cx, cy, 1.1), solid(INK))
+
+
+def drop_badge(ctx, cx, cy):
+    paint(ctx, circle(cx, cy, BADGE_SIZE), solid(rgb((226, 240, 255))), INK, 0.9)
+    paint(ctx, teardrop(cx, cy + 0.2, 5.6, 8), solid(rgb((96, 170, 245))), rgb((40, 90, 160)), 0.8)
+    paint(ctx, ellipse(cx - 1, cy + 1.2, 1.2, 2), solid((1, 1, 1), 0.85))
 
 
 def smile(ctx, cx, cy, width, color, line=1.1):
     ctx.new_path()
     ctx.move_to(cx - width / 2, cy)
     quad_to(ctx, (cx, cy + width * 0.55), (cx + width / 2, cy))
-    ctx.set_source_rgb(*color)
-    ctx.set_line_width(line)
-    ctx.stroke()
-
-
-def cat_mouth(ctx, cx, cy, color, size=2.2, line=0.9):
-    ctx.new_path()
-    ctx.move_to(cx - size * 1.6, cy)
-    quad_to(ctx, (cx - size * 0.8, cy + size * 1.2), (cx, cy))
-    quad_to(ctx, (cx + size * 0.8, cy + size * 1.2), (cx + size * 1.6, cy))
     ctx.set_source_rgb(*color)
     ctx.set_line_width(line)
     ctx.stroke()
@@ -481,9 +586,8 @@ def turn(ctx, start_x, end_x, y, downward):
         ctx.arc(center, y, radius, math.pi, 2 * math.pi)
 
 
-def paperclip():
+def paperclip(ctx, mood):
     width, height = catalog.CHARACTER_SIZES["paperclip"]
-    surface, ctx = canvas((width, height))
     left, top = -width / 2, -height / 2
     outer_left, inner_left = left + width * 0.1, left + width * 0.32
     inner_right, outer_right = left + width * 0.64, left + width * 0.9
@@ -528,20 +632,16 @@ def paperclip():
     ctx.set_line_width(1)
     ctx.stroke()
     ctx.restore()
-    eyes(ctx, 5, -30)
-    return to_image(surface)
+    eyes(ctx, 5, -30, mood, Brow(INK, 9, 2.5, 0.6))
 
 
-def otter():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["otter"])
+def otter(ctx, mood):
     fur = rgb((128, 84, 51))
     dark_fur = rgb((97, 61, 36))
     head_fur = rgb((148, 102, 64))
     cream = rgb((242, 225, 194))
     belly = rgb((214, 178, 136))
     outline = rgb((70, 42, 24))
-    tail = ellipse(21, 30, 18, 8, -35)
-    paint(ctx, tail, volume(21, 30, 18, 8, dark_fur), outline)
     for mirror in (-1, 1):
         ear = circle(mirror * 21, -25, 11)
         paint(ctx, ear, volume(mirror * 21, -25, 11, 11, dark_fur), outline)
@@ -550,8 +650,6 @@ def otter():
     paint(ctx, body, volume(0, 16, 44, 42, fur), outline)
     belly_shape = ellipse(0, 21, 28, 26)
     paint(ctx, belly_shape, volume(0, 21, 28, 26, belly, 0.4, 0.12))
-    for mirror in (-1, 1):
-        paint(ctx, ellipse(mirror * 11, 33.8, 13, 5.6), volume(mirror * 11, 33.8, 13, 5.6, dark_fur), outline)
     head = ellipse(0, -14, 52, 42)
     paint(ctx, head, volume(0, -14, 52, 42, head_fur), outline)
     shade_inside(ctx, head, bottom_shade(-14, 7, dark_fur, 0.35))
@@ -568,20 +666,69 @@ def otter():
             stroke_line(ctx, [(x - dx, y - dy * mirror), (x + dx, y + dy * mirror)], (1, 1, 1), 0.7, 0.85)
     paint(ctx, ellipse(0, -6, 10, 7), volume(0, -6, 10, 7, rgb((52, 31, 20)), 0.3, 0.2))
     gloss(ctx, -1.8, -7.6, 3.4, 1.8, 0.8, -10)
-    cat_mouth(ctx, 0, -1.6, outline, 1.9)
     for mirror in (-1, 1):
         blush(ctx, mirror * 19, -9, 7, 4.2, 0.6)
-    eyes(ctx, 0, -19.25)
+    eyes(ctx, 0, -19.25, mood, Brow(rgb((62, 36, 20)), 8, 2.5, 0.7))
+    if mood == "finished":
+        shell(ctx, 0, 21)
     for mirror in (-1, 1):
-        paw = capsule(mirror * 10.5, 12, 9, 12)
-        paint(ctx, paw, volume(mirror * 10.5, 12, 9, 12, dark_fur), outline)
+        x, y = mirror * 10.5, 12
+        if mood == "working":
+            y += mirror * 3
+        elif mood == "finished":
+            x, y = mirror * 10, 17
+        paint(ctx, capsule(x, y, 9, 12), volume(x, y, 9, 12, dark_fur), outline)
         for toe in (-2, 0, 2):
-            stroke_line(ctx, [(mirror * 10.5 + toe, 16), (mirror * 10.5 + toe, 17.3)], outline, 0.6, 0.6)
-    return to_image(surface)
+            stroke_line(ctx, [(x + toe, y + 4), (x + toe, y + 5.3)], outline, 0.6, 0.6)
+    if mood == "working":
+        water(ctx)
+        for mirror in (-1, 1):
+            center = 90 - mirror * 90
+            motion_arc(ctx, mirror * 10.5, 12 + mirror * 3, 8.5, center - 30, center + 30)
+    if mood == "failed":
+        for x, y, angle in ((-24, -31, -35), (-26, -15, -65), (25.5, -10, 65), (24.5, 4, 80)):
+            paint(ctx, teardrop(x, y, 3.4, 5.4, angle), solid(rgb((96, 162, 240))), rgb((40, 90, 160)), 0.7)
 
 
-def owl():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["owl"])
+def shell(ctx, cx, cy):
+    pink = rgb((250, 196, 178))
+    outline = rgb((200, 110, 96))
+
+    def path(ctx):
+        ctx.move_to(cx, cy + 8)
+        ctx.line_to(cx - 10, cy - 0.8)
+        quad_to(ctx, (cx, cy - 15.2), (cx + 10, cy - 0.8))
+        ctx.close_path()
+
+    paint(ctx, path, solid(pink), outline, 1)
+    for angle in (-38, -19, 0, 19, 38):
+        radians = math.radians(angle)
+        stroke_line(ctx, [(cx, cy + 7), (cx + 11 * math.sin(radians), cy + 7 - 11 * math.cos(radians))], rgb((214, 120, 104)), 0.7, 0.9)
+    paint(ctx, ellipse(cx, cy + 8, 5, 2.6), solid(lighter(pink, 0.2)), outline, 0.8)
+
+
+def water(ctx):
+    blue = rgb((98, 166, 235))
+
+    def path(ctx):
+        ctx.move_to(-28, 27)
+        for index in range(8):
+            x = -28 + index * 7
+            quad_to(ctx, (x + 3.5, 25 if index % 2 == 0 else 29), (x + 7, 27))
+        ctx.line_to(28, 33)
+        quad_to(ctx, (28, 37), (24, 37))
+        ctx.line_to(-24, 37)
+        quad_to(ctx, (-28, 37), (-28, 33))
+        ctx.close_path()
+
+    paint(ctx, path, solid(blue, 0.72))
+    for x, y, width in ((-22, 31, 8), (4, 33.5, 10), (16, 30.5, 6)):
+        stroke_line(ctx, [(x, y), (x + width, y)], (0.86, 0.94, 1), 0.9, 0.9)
+    for x, y in ((-20, 22.5), (-15, 21), (19, 22), (15, 20.5)):
+        paint(ctx, teardrop(x, y, 1.8, 2.8, 0), solid(blue))
+
+
+def owl(ctx, mood):
     feather = rgb((150, 104, 68))
     wing = rgb((122, 81, 53))
     face = rgb((196, 150, 108))
@@ -609,22 +756,67 @@ def owl():
         for x in xs:
             stroke_line(ctx, [(x - 1.6, y), (x, y + 1.4), (x + 1.6, y)], rgb((206, 168, 120)), 0.8, 0.9)
     silhouette(ctx, [circle(-8.5, -5.5, 21), circle(8.5, -5.5, 21)], volume(0, -6, 38, 21, face, 0.4, 0.1), mix(outline, face, 0.35), 0.8)
+    raised = mood == "finished"
     for mirror in (-1, 1):
-        anchor = (mirror * 23, 6)
-        wing_shape = ellipse(mirror * 23, 6, 10, 20, -mirror * 10)
-        paint(ctx, wing_shape, volume(mirror * 23, 6, 10, 20, wing), outline)
+        x, y, angle, size = (mirror * 21, -5, mirror * 30, (8.5, 17)) if raised else (mirror * 23, 6, -mirror * 10, (10, 20))
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(math.radians(angle))
+        paint(ctx, ellipse(0, 0, *size), volume(0, 0, *size, wing), outline)
         for step in (-1, 4):
-            arc_line(ctx, anchor[0], anchor[1] + step, 3, 20, 160, darker(wing, 0.35), 0.7, 0.6)
-    eyes(ctx, 0, -5.25)
+            arc_line(ctx, 0, step, 3, 20, 160, darker(wing, 0.35), 0.7, 0.6)
+        ctx.restore()
+    eyes(ctx, 0, -5.25, mood, Brow(rgb((92, 58, 34)), 8, 2.6, 0.9))
     for mirror in (-1, 1):
         blush(ctx, mirror * 16, 3, 6.5, 3.8, 0.55)
     paint(ctx, polygon([(-3.6, 2.4), (3.6, 2.4), (0, 7.8)]), volume(0, 4, 7, 5.4, beak, 0.4, 0.2), darker(beak, 0.45), 0.9)
-    return to_image(surface)
 
 
-def cup():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["cup"])
+def cup(ctx, mood):
     ax, ay = -5, 9
+    if mood != "failed":
+        mug(ctx, ax, ay, mood)
+        if mood == "working":
+            for index, x in enumerate((ax - 8, ax, ax + 8)):
+                lift = 2 if index == 1 else 0
+                ctx.new_path()
+                ctx.move_to(x, ay - 22 - lift)
+                ctx.curve_to(x - 3.5, ay - 25 - lift, x + 3.5, ay - 28 - lift, x, ay - 31 - lift)
+                ctx.curve_to(x - 3, ay - 33 - lift, x + 2, ay - 35 - lift, x + 0.5, ay - 37 - lift)
+                ctx.set_source_rgba(*rgb((170, 178, 192)), 0.95)
+                ctx.set_line_width(2.2)
+                ctx.stroke()
+        return
+    pivot = (ax + 2, ay + 4)
+    ctx.save()
+    ctx.translate(*TIPPED_CUP_SHIFT)
+    ctx.translate(*pivot)
+    ctx.rotate(math.radians(TIPPED_CUP_ANGLE))
+    ctx.scale(TIPPED_CUP_SCALE, TIPPED_CUP_SCALE)
+    ctx.translate(-pivot[0], -pivot[1])
+    mug(ctx, ax, ay, mood)
+    lip = ctx.raw.user_to_device(ax - 21, ay - 14.5)
+    ctx.restore()
+    lip = ctx.raw.device_to_user(*lip)
+    coffee = rgb((112, 66, 38))
+    outline = rgb((70, 40, 22))
+    floor = 25
+
+    def stream(ctx):
+        ctx.move_to(lip[0] + 1.5, lip[1] - 1)
+        ctx.curve_to(lip[0] - 1, lip[1] + 4, lip[0] - 1.5, floor - 6, lip[0] - 1, floor - 1)
+        ctx.line_to(lip[0] - 6.5, floor - 1)
+        ctx.curve_to(lip[0] - 5, floor - 6, lip[0] - 4.5, lip[1] + 3, lip[0] - 2, lip[1] - 1.5)
+        ctx.close_path()
+
+    paint(ctx, ellipse(lip[0] + 2, floor, 24, 5.6), solid(coffee), outline, 1)
+    paint(ctx, stream, solid(coffee))
+    paint(ctx, ellipse(lip[0] + 2, floor - 0.6, 8, 1.6), solid(rgb((196, 140, 92)), 0.6))
+    for x, y, d in ((lip[0] - 9, floor - 4.5, 1.8), (lip[0] + 13, floor - 3.5, 1.4)):
+        paint(ctx, circle(x, y, d), solid(coffee))
+
+
+def mug(ctx, ax, ay, mood):
     ceramic = rgb((252, 250, 246))
     outline = mix(rgb((176, 164, 150)), INK, 0.6)
     coffee = rgb((112, 66, 38))
@@ -662,41 +854,65 @@ def cup():
     gloss(ctx, ax - 15.5, ay, 4, 22, 0.9, 0)
     rim = ellipse(ax, top, 44, 9)
     paint(ctx, rim, vertical(top - 4.5, top + 4.5, rgb((238, 232, 224)), (1, 1, 1)), outline)
-    coffee_shape = ellipse(ax, top + 0.6, 38, 6.4)
-    paint(ctx, coffee_shape, volume(ax, top + 0.6, 38, 6.4, coffee, 0.25, 0.3))
-    shade_inside(ctx, coffee_shape, bottom_shade(top + 4, top - 3, rgb((60, 32, 16)), 0.55))
-    paint(ctx, ellipse(ax + 6, top + 0.8, 11, 2.6), solid(rgb((196, 140, 92)), 0.55))
-    gloss(ctx, ax - 7, top - 0.2, 8, 1.6, 0.55, 0)
-    eyes(ctx, ax, ay + 5.75)
+    inside = ellipse(ax, top + 0.6, 38, 6.4)
+    if mood == "waiting":
+        paint(ctx, inside, solid(rgb((228, 221, 210))))
+        shade_inside(ctx, inside, bottom_shade(top - 3, top + 4, rgb((176, 164, 150)), 0.5))
+        paint(ctx, ellipse(ax + 5, top + 1.8, 7, 1.6), solid(coffee, 0.45))
+    else:
+        paint(ctx, inside, volume(ax, top + 0.6, 38, 6.4, coffee, 0.25, 0.3))
+        shade_inside(ctx, inside, bottom_shade(top + 4, top - 3, rgb((60, 32, 16)), 0.55))
+        paint(ctx, ellipse(ax + 6, top + 0.8, 11, 2.6), solid(rgb((196, 140, 92)), 0.55))
+        gloss(ctx, ax - 7, top - 0.2, 8, 1.6, 0.55, 0)
+    eyes(ctx, ax, ay + 5.75, mood, Brow(rgb((110, 66, 40)), 7.5, 2.2, 0.6))
     for mirror in (-1, 1):
         blush(ctx, ax + mirror * 14.5, ay + 13, 7, 4, 0.6)
-    smile(ctx, ax, ay + 15.2, 4.2, rgb((88, 58, 42)), 1)
+    if mood == "finished":
+        smile(ctx, ax, ay + 14.6, 5.4, rgb((88, 58, 42)), 1.1)
     for x, y, d in ((ax + 15, ay + 4, 1.4), (ax + 17, ay + 7.5, 0.9), (ax - 12, ay + 17, 1.1)):
         paint(ctx, circle(x, y, d), solid(rgb((205, 190, 172)), 0.6))
-    return to_image(surface)
 
 
-def cloud():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["cloud"])
-    outline = rgb((150, 170, 200))
+def cloud(ctx, mood):
+    rainy = mood == "failed"
+    if mood == "finished":
+        sun(ctx, -17, -19)
+    outline = rgb((128, 134, 146)) if rainy else rgb((150, 170, 200))
     puffs = [circle(-12, 1, 27), circle(4, -6, 33), circle(17, 4, 23), capsule(0, 7, 58, 20)]
     fill = FlatPattern(0, -23, 0, 17)
-    fill.add_color_stop_rgb(0, 1, 1, 1)
-    fill.add_color_stop_rgb(0.6, *rgb((246, 249, 255)))
-    fill.add_color_stop_rgb(1, *rgb((214, 226, 245)))
+    if rainy:
+        fill.add_color_stop_rgb(0, *rgb((200, 204, 212)))
+    else:
+        fill.add_color_stop_rgb(0, 1, 1, 1)
+        fill.add_color_stop_rgb(0.6, *rgb((246, 249, 255)))
+        fill.add_color_stop_rgb(1, *rgb((214, 226, 245)))
     silhouette(ctx, puffs, fill, outline)
     union = combined(*puffs)
-    shade_inside(ctx, union, bottom_shade(4, 17, rgb((170, 190, 225)), 0.45))
+    shade_inside(ctx, union, bottom_shade(4, 17, rgb((140, 146, 160)) if rainy else rgb((170, 190, 225)), 0.45))
     for cx, cy, w, h in ((4, -16, 14, 6), (-15, -6, 9, 4.5), (18, -2, 7, 3.5)):
         gloss(ctx, cx, cy, w, h, 0.95, -15)
-    eyes(ctx, 1, 3.75)
+    eyes(ctx, 1, 3.75, mood, Brow(rgb((96, 112, 146)), 7.5, 2.1, 0.8))
     for mirror in (-1, 1):
         blush(ctx, 1 + mirror * 15, 10, 7.5, 4.4, 0.7)
-    smile(ctx, 1, 12.6, 4.2, rgb((90, 104, 135)), 1)
-    return to_image(surface)
+    if mood == "finished":
+        smile(ctx, 1, 12.2, 5.4, rgb((90, 104, 135)), 1.1)
+    if rainy:
+        for x, y in ((-12, 23), (0.5, 26.5), (13, 23)):
+            paint(ctx, teardrop(x, y, 3, 6.4, 12), solid(rgb((96, 162, 240))), rgb((40, 90, 160)), 0.7)
+        for x, y in ((-6, 21), (7, 21), (-18, 27), (19, 28)):
+            stroke_line(ctx, [(x, y), (x - 1, y + 3)], rgb((120, 176, 240)), 0.9, 0.9)
 
 
-def leaf(ctx, pivot, angle, local_center, color, eye_x):
+def sun(ctx, cx, cy):
+    yellow = rgb((255, 206, 64))
+    for index in range(10):
+        radians = math.radians(index * 36 + 8)
+        stroke_line(ctx, [(cx + 8.5 * math.cos(radians), cy + 8.5 * math.sin(radians)), (cx + 11 * math.cos(radians), cy + 11 * math.sin(radians))], rgb((250, 176, 40)), 1.4)
+    paint(ctx, circle(cx, cy, 14), solid(yellow), rgb((210, 140, 20)), 1.1)
+    gloss(ctx, cx - 2.5, cy - 2.5, 3, 2, 0.8, -30)
+
+
+def leaf(ctx, pivot, angle, local_center, color, eye_x, side, mood):
     ctx.save()
     ctx.translate(*pivot)
     ctx.rotate(math.radians(angle))
@@ -714,17 +930,23 @@ def leaf(ctx, pivot, angle, local_center, color, eye_x):
     ctx.set_line_width(0.8)
     ctx.stroke()
     gloss(ctx, -local_center[0] * 0.25, -6.5, 12, 3, 0.55, 0)
-    eye(ctx, eye_x, 1.75)
+    eye(ctx, eye_x, 1.75, mood)
+    brow(ctx, eye_x, 1.75, side, mood, Brow(rgb((30, 74, 34)), 7.5, 2.4, 0.5))
     blush(ctx, eye_x, 8.2, 6, 3, 0.5)
     ctx.restore()
 
 
-def plant():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["plant"])
+def plant(ctx, mood):
     stem = rgb((77, 148, 77))
+    if mood == "finished":
+        paint(ctx, capsule(0, -3, 2.6, 20), solid(stem), darker(stem, 0.45), 0.9)
+        paint(ctx, lens(4, -6, 7, 3.6, -30, 0.3), solid(lighter(stem, 0.15)), darker(stem, 0.45), 0.8)
     paint(ctx, capsule(0, 20, 4, 24), vertical(8, 32, lighter(stem, 0.2), darker(stem, 0.2)), darker(stem, 0.45), 1)
-    leaf(ctx, (1, 4), 6, (-15, 0), rgb((107, 189, 97)), 2)
-    leaf(ctx, (-1, 4), -6, (15, 0), rgb((92, 173, 87)), -2)
+    lift = LEAF_ANGLES.get(mood, LEAF_ANGLES["idle"])
+    leaf(ctx, (1, 4), lift, (-15, 0), rgb((107, 189, 97)), 2, -1, mood)
+    leaf(ctx, (-1, 4), -lift, (15, 0), rgb((92, 173, 87)), -2, 1, mood)
+    if mood == "finished":
+        blossom(ctx, 0, -15)
     terracotta = rgb((219, 122, 77))
     outline = rgb((140, 70, 40))
 
@@ -748,33 +970,39 @@ def plant():
     gloss(ctx, -6.5, 30, 2.4, 9, 0.5, 0)
     for x, y in ((4, 30), (6, 34), (-2, 35)):
         paint(ctx, circle(x, y, 0.9), solid(darker(terracotta, 0.3), 0.5))
-    return to_image(surface)
 
 
-def tiger():
-    surface, ctx = canvas(catalog.CHARACTER_SIZES["tiger"])
+def blossom(ctx, cx, cy):
+    pink = rgb((255, 128, 168))
+    outline = rgb((200, 70, 112))
+    for angle in (0, 72, 144, 216, 288):
+        ctx.save()
+        ctx.translate(cx, cy)
+        ctx.rotate(math.radians(angle))
+        paint(ctx, ellipse(0, -4, 5.6, 7), solid(pink), outline, 0.9)
+        ctx.restore()
+    paint(ctx, circle(cx, cy, 5), solid(rgb((255, 214, 64))), rgb((200, 140, 20)), 0.8)
+
+
+def tiger(ctx, mood):
     fur = rgb((250, 150, 50))
     dark_fur = rgb((226, 118, 32))
     cream = rgb((253, 246, 232))
     stripe = rgb((56, 33, 20))
     outline = rgb((150, 74, 20))
     nose = rgb((236, 120, 125))
-    pivot = (14, 26)
-    tail = capsule(14, 12, 6, 28, 28, pivot)
-    paint(ctx, tail, volume(14, 12, 6, 28, fur), outline)
-    ctx.save()
-    ctx.translate(*pivot)
-    ctx.rotate(math.radians(28))
-    ctx.translate(-pivot[0], -pivot[1])
-    ctx.new_path()
-    capsule(14, 12, 6, 28)(ctx)
-    ctx.clip()
-    paint(ctx, rounded_rect(14, 0, 8, 9, 3), solid(stripe))
-    paint(ctx, lens(14, 8.5, 8, 2.2, 0, 0.1), solid(stripe))
-    ctx.restore()
+    side = -1 if mood == "working" else 1
+    tiger_tail(ctx, side, fur, stripe, outline)
+    if mood == "working":
+        for radius, start, end in ((30, -112, -99), (27, -108, -98)):
+            motion_arc(ctx, -14, 26, radius, start, end)
     for mirror in (-1, 1):
-        paint(ctx, circle(mirror * 19.5, -29.6, 12), volume(mirror * 19.5, -29.6, 12, 12, dark_fur), outline)
-        paint(ctx, circle(mirror * 19.5, -29.1, 6), solid(rgb((255, 214, 200))))
+        if mood == "failed":
+            paint(ctx, ellipse(mirror * 22.5, -20, 12, 8.4, mirror * 25), volume(mirror * 22.5, -20, 12, 8.4, dark_fur), outline)
+            paint(ctx, ellipse(mirror * 22.5, -19.7, 6, 4.2, mirror * 25), solid(rgb((255, 214, 200))))
+        else:
+            paint(ctx, circle(mirror * 19.5, -29.6, 12), volume(mirror * 19.5, -29.6, 12, 12, dark_fur), outline)
+            paint(ctx, circle(mirror * 19.5, -29.1, 6), solid(rgb((255, 214, 200))))
     body = ellipse(0, 17, 44, 38)
     paint(ctx, body, volume(0, 17, 44, 38, fur), outline)
     paint(ctx, ellipse(0, 22, 26, 24), volume(0, 22, 26, 24, cream, 0.3, 0.08))
@@ -796,9 +1024,9 @@ def tiger():
     ctx.new_path()
     head(ctx)
     ctx.clip()
-    paint(ctx, lens(0, -32, 3.6, 10, 90, 0.15), solid(stripe))
-    paint(ctx, lens(-5, -31.5, 2.6, 7, 70, 0.15), solid(stripe))
-    paint(ctx, lens(5, -31.5, 2.6, 7, 110, 0.15), solid(stripe))
+    paint(ctx, lens(0, -31, 3.4, 8, 90, 0.15), solid(stripe))
+    for mirror in (-1, 1):
+        paint(ctx, lens(mirror * 4.3, -31.2, 2.4, 5.6, 90 - mirror * 16, 0.15), solid(stripe))
     for mirror in (-1, 1):
         for y, angle in ((-18, -12), (-11, 0), (-4, 12)):
             paint(ctx, lens(mirror * 25, y, 11, 3, mirror * angle, 0.15), solid(stripe))
@@ -811,11 +1039,26 @@ def tiger():
             paint(ctx, circle(mirror * x, y, 0.8), solid(rgb((210, 160, 120))))
     paint(ctx, ellipse(0, -5, 9.5, 6.5), volume(0, -5, 9.5, 6.5, nose, 0.35, 0.15), darker(nose, 0.35), 0.8)
     gloss(ctx, -1.6, -6.4, 3, 1.5, 0.8, -10)
-    cat_mouth(ctx, 0, -0.6, rgb((110, 60, 40)), 1.9)
+    if mood == "finished":
+        smile(ctx, 0, 0.4, 8, rgb((110, 60, 40)), 1.2)
     for mirror in (-1, 1):
         blush(ctx, mirror * 15.5, -6.5, 6.5, 3.6, 0.6)
-    eyes(ctx, 0, -18.25)
-    return to_image(surface)
+    eyes(ctx, 0, -18.25, mood, Brow(stripe, 6, 2.3, 0.5, 2, 1.8))
+
+
+def tiger_tail(ctx, side, fur, stripe, outline):
+    x, pivot = side * 14, (side * 14, 26)
+    paint(ctx, capsule(x, 12, 6, 28, side * 28, pivot), volume(x, 12, 6, 28, fur), outline)
+    ctx.save()
+    ctx.translate(*pivot)
+    ctx.rotate(math.radians(side * 28))
+    ctx.translate(-pivot[0], -pivot[1])
+    ctx.new_path()
+    capsule(x, 12, 6, 28)(ctx)
+    ctx.clip()
+    paint(ctx, rounded_rect(x, 0, 8, 9, 3), solid(stripe))
+    paint(ctx, lens(x, 8.5, 8, 2.2, 0, 0.1), solid(stripe))
+    ctx.restore()
 
 
 def accessory_canvas():
@@ -1069,6 +1312,189 @@ def spoon():
     return to_image(surface)
 
 
+def post_it():
+    surface, ctx = accessory_canvas()
+    yellow = rgb((255, 228, 92))
+    outline = rgb((196, 156, 30))
+    ctx.save()
+    ctx.rotate(math.radians(-6))
+
+    def note(ctx):
+        ctx.move_to(-17, -17)
+        ctx.line_to(17, -17)
+        ctx.line_to(17, 9)
+        ctx.line_to(9, 17)
+        ctx.line_to(-17, 17)
+        ctx.close_path()
+
+    paint(ctx, note, solid(yellow), outline)
+    paint(ctx, rounded_rect(0, -14.2, 33, 5, 0.5), solid(darker(yellow, 0.08), 0.7))
+    paint(ctx, polygon([(17, 9), (9, 17), (10.2, 10.2)]), solid(darker(yellow, 0.18)), outline, 1)
+    for y, end in ((-6, 10), (0, 11), (6, 4)):
+        points = [(-11 + step * 3, y + (0.6 if step % 2 else -0.6)) for step in range(int((end + 11) / 3) + 1)]
+        stroke_line(ctx, points, INK, 0.9, 0.85)
+    ctx.restore()
+    return to_image(surface)
+
+
+def starfish():
+    surface, ctx = accessory_canvas()
+    coral = rgb((255, 146, 96))
+    outline = rgb((190, 80, 40))
+    outer, inner, tip, cy = 20, 8.5, 3.4, 2
+
+    def point(radius, angle):
+        radians = math.radians(angle)
+        return (radius * math.cos(radians), cy + radius * math.sin(radians))
+
+    def path(ctx):
+        angles = [-90 + 72 * index for index in range(5)]
+        for index, angle in enumerate(angles):
+            center = point(outer - tip, angle)
+            normal = math.radians(angle - 90)
+            start = (center[0] + tip * math.cos(normal), center[1] + tip * math.sin(normal))
+            if index == 0:
+                ctx.move_to(*start)
+            else:
+                quad_to(ctx, point(inner, angle - 36), start)
+            ctx.arc(center[0], center[1], tip, math.radians(angle - 90), math.radians(angle + 90))
+        first = point(outer - tip, angles[0])
+        normal = math.radians(angles[0] - 90)
+        quad_to(ctx, point(inner, angles[0] - 36), (first[0] + tip * math.cos(normal), first[1] + tip * math.sin(normal)))
+        ctx.close_path()
+
+    paint(ctx, path, solid(coral), outline)
+    for index in range(5):
+        angle = -90 + 72 * index
+        for radius, diameter in ((6.5, 2.2), (11, 1.8), (14.8, 1.4)):
+            paint(ctx, circle(*point(radius, angle), diameter), solid(rgb((255, 214, 184))))
+    paint(ctx, circle(0, cy, 2.6), solid(rgb((255, 214, 184))))
+    return to_image(surface)
+
+
+def book():
+    surface, ctx = accessory_canvas()
+    cover = rgb((70, 118, 196))
+    paper = rgb((253, 248, 236))
+    outline = rgb((40, 60, 110))
+    ctx.translate(0, -2.8)
+    ctx.scale(0.9, 0.9)
+    paint(ctx, rounded_rect(0, 1.5, 42, 27, 2.5), solid(cover), outline)
+
+    def page(mirror):
+        def path(ctx):
+            ctx.move_to(0, -9.5)
+            quad_to(ctx, (mirror * 9, -13.5), (mirror * 18.5, -11))
+            ctx.line_to(mirror * 18.5, 11)
+            quad_to(ctx, (mirror * 9, 8.5), (0, 12.5))
+            ctx.close_path()
+        return path
+
+    for mirror in (-1, 1):
+        paint(ctx, page(mirror), solid(paper), rgb((150, 136, 110)), 1)
+        for row in range(5):
+            y = -6.5 + row * 3.6
+            stroke_line(ctx, [(mirror * 3.5, y), (mirror * (15 if row < 4 else 10), y - 0.8)], rgb((150, 160, 180)), 0.7, 0.9)
+    stroke_line(ctx, [(0, -9.5), (0, 12.5)], rgb((150, 136, 110)), 0.8, 0.9)
+    paint(ctx, polygon([(4, 11.5), (7, 11), (7, 19), (5.5, 17.2), (4, 19)]), solid(rgb((232, 70, 80))), rgb((140, 30, 40)), 0.8)
+    return to_image(surface)
+
+
+def rainbow():
+    surface, ctx = accessory_canvas()
+    colors = [(236, 82, 82), (255, 160, 64), (255, 214, 72), (110, 196, 110), (90, 160, 236), (156, 120, 220)]
+    cx, cy, outer, band = 0, 8, 23, 2.8
+    ctx.scale(0.88, 0.88)
+    for index, color in enumerate(colors):
+        radius = outer - index * band
+
+        def path(ctx, radius=radius):
+            ctx.arc(cx, cy, radius, math.pi, 2 * math.pi)
+            ctx.arc_negative(cx, cy, radius - band, 2 * math.pi, math.pi)
+            ctx.close_path()
+
+        paint(ctx, path, solid(rgb(color)))
+    arc_line(ctx, cx, cy, outer, 180, 360, INK, 1.2)
+    arc_line(ctx, cx, cy, outer - band * len(colors), 180, 360, INK, 1.2)
+    for mirror in (-1, 1):
+        puffs = [circle(mirror * 15, cy + 2, 9), circle(mirror * 20, cy + 1, 8), circle(mirror * 18, cy - 3, 8), capsule(mirror * 17.5, cy + 3.2, 16, 6)]
+        fill = FlatPattern()
+        fill.add_color_stop_rgb(0, 1, 1, 1)
+        silhouette(ctx, puffs, fill, rgb((150, 170, 200)), 1)
+    return to_image(surface)
+
+
+def watering_can():
+    surface, ctx = accessory_canvas()
+    green = rgb((96, 182, 124))
+    outline = rgb((40, 96, 60))
+    dx = -2
+    ctx.translate(-3.1, 1.2)
+    ctx.scale(0.88, 0.88)
+
+    def handle(ctx):
+        ctx.new_path()
+        ctx.move_to(dx - 12, -4)
+        ctx.curve_to(dx - 12, -20, dx + 6, -20, dx + 6, -6)
+
+    def spout(ctx):
+        ctx.new_path()
+        ctx.move_to(dx + 8, 10)
+        ctx.line_to(dx + 19, -6)
+
+    for path, width in ((handle, 3), (spout, 3.6)):
+        path(ctx)
+        ctx.set_source_rgb(*mix(outline, INK, 0.6))
+        ctx.set_line_width(width + OUTLINE * 2)
+        ctx.stroke()
+        path(ctx)
+        ctx.set_source_rgb(*green)
+        ctx.set_line_width(width)
+        ctx.stroke()
+    body = polygon([(dx - 14, -6), (dx + 9, -6), (dx + 11, 16), (dx - 16, 16)])
+    paint(ctx, body, solid(green), outline)
+    paint(ctx, ellipse(dx - 2.5, -6, 23, 4.4), solid(darker(green, 0.25)), outline, 1)
+    paint(ctx, capsule(dx - 2.5, 4, 25, 3.2), solid(lighter(green, 0.3)))
+    paint(ctx, rounded_rect(dx + 20.5, -8, 6, 4, 1.4, -35), solid(darker(green, 0.1)), outline, 1)
+    for x, y in ((dx + 24, -3), (dx + 26.5, 0.5), (dx + 23, 2)):
+        paint(ctx, teardrop(x, y, 1.8, 3, 0), solid(rgb((96, 170, 245))))
+    return to_image(surface)
+
+
+def yarn_ball():
+    surface, ctx = accessory_canvas()
+    purple = rgb((156, 100, 214))
+    outline = rgb((80, 40, 120))
+    cx, cy = -3, -3
+    ctx.new_path()
+    ctx.move_to(cx + 9, cy + 12)
+    ctx.curve_to(cx + 14, cy + 22, cx + 22, cy + 16, cx + 18, cy + 12)
+    ctx.curve_to(cx + 15, cy + 8, cx + 14, cy + 20, cx + 23, cy + 20)
+    ctx.set_source_rgb(*rgb((176, 124, 228)))
+    ctx.set_line_width(1.4)
+    ctx.stroke()
+    ball = circle(cx, cy, 31)
+    paint(ctx, ball, solid(purple), outline)
+    ctx.save()
+    ctx.new_path()
+    ball(ctx)
+    ctx.clip()
+    for angle, shade in ((-35, rgb((206, 168, 240))), (40, rgb((188, 140, 232))), (95, rgb((206, 168, 240)))):
+        for radius in (7, 11.5, 16):
+            ctx.save()
+            ctx.translate(cx, cy)
+            ctx.rotate(math.radians(angle))
+            ctx.scale(1, 0.45)
+            ctx.new_path()
+            ctx.arc(0, 0, radius, math.radians(200), math.radians(340))
+            ctx.restore()
+            ctx.set_source_rgba(*shade, 0.95)
+            ctx.set_line_width(0.9)
+            ctx.stroke()
+    ctx.restore()
+    return to_image(surface)
+
+
 CHARACTERS = {
     "paperclip": paperclip,
     "otter": otter,
@@ -1087,15 +1513,40 @@ ACCESSORIES = {
     "scarf": scarf,
     "mustache": mustache,
     "flower": flower,
+}
+CUSTOM_ACCESSORIES = {
+    "post-it": post_it,
+    "starfish": starfish,
+    "book": book,
     "spoon": spoon,
+    "rainbow": rainbow,
+    "wateringCan": watering_can,
+    "yarnBall": yarn_ball,
+}
+BADGES = {
+    "working": laptop_badge,
+    "finished": check_badge,
+    "waiting": clock_badge,
+    "failed": drop_badge,
 }
 
 
+def character(kind, mood):
+    size = catalog.CHARACTER_SIZES[kind]
+    surface, ctx = canvas(size)
+    CHARACTERS[kind](ctx, mood)
+    badge(ctx, size, mood)
+    return to_image(surface)
+
+
 def main():
-    for kind, draw in CHARACTERS.items():
-        catalog.save_character(draw(), kind, STYLE)
+    for kind in CHARACTERS:
+        for mood in catalog.MOODS + [catalog.BLINK]:
+            catalog.save_character(character(kind, mood), kind, STYLE, mood)
     for accessory, draw in ACCESSORIES.items():
         catalog.save_accessory(draw(), accessory, STYLE)
+    for kind, accessory in catalog.CUSTOM_ACCESSORIES.items():
+        catalog.save_custom_accessory(CUSTOM_ACCESSORIES[accessory](), kind, STYLE)
 
 
 if __name__ == "__main__":

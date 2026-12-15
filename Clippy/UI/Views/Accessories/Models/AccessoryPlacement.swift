@@ -22,10 +22,7 @@ struct AccessoryPlacement: Equatable {
         self.init(offset: .init(width: offsetX, height: offsetY), scale: scale, angle: angle)
     }
 
-    init?(character: CharacterKind, accessory: AccessoryKind) {
-        guard let placement = AccessoryLayout(character).placement(for: accessory) else {
-            return nil
-        }
-        self = placement
+    init(character: CharacterKind, accessory: AccessoryKind) {
+        self = AccessoryLayout(character).placement(for: accessory)
     }
 }

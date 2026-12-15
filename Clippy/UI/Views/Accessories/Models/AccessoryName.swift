@@ -8,6 +8,14 @@
 struct AccessoryName {
     let text: String
 
+    init(_ kind: AccessoryKind, for character: CharacterKind) {
+        let name: String = Self(kind).text
+        switch kind {
+        case .custom: text = "\(name) (\(CustomAccessoryName(character).text))"
+        default: text = name
+        }
+    }
+
     init(_ kind: AccessoryKind) {
         switch kind {
         case .cap: text = "Casquette"
@@ -18,7 +26,7 @@ struct AccessoryName {
         case .scarf: text = "Écharpe"
         case .mustache: text = "Moustache"
         case .flower: text = "Fleur"
-        case .spoon: text = "Cuillère"
+        case .custom: text = "Personnalisé"
         }
     }
 }

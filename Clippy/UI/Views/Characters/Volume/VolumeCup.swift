@@ -7,8 +7,15 @@
 
 import SwiftUI
 
-struct VolumeCup: View {
+struct VolumeCup<Accessory: View>: View {
     let mood: Mood
+
+    private let accessory: Accessory
+
+    init(mood: Mood, @ViewBuilder accessory: () -> Accessory) {
+        self.mood = mood
+        self.accessory = accessory()
+    }
 
     var body: some View {
         VStack(spacing: Constants.steamGap) {
@@ -38,19 +45,29 @@ struct VolumeCup: View {
                 VolumeShape(Ellipse(), material: Constants.rim, gloss: Constants.rimGloss)
                     .frame(width: Constants.rimSize.width, height: Constants.rimSize.height)
                     .offset(y: Constants.rimY)
-                VolumeShape(Ellipse(), material: Constants.coffee, gloss: Constants.coffeeGloss)
+                VolumeShape(Ellipse(), material: mood == .waiting ? Constants.empty : Constants.coffee, gloss: Constants.coffeeGloss)
                     .frame(width: Constants.coffeeSize.width, height: Constants.coffeeSize.height)
                     .offset(y: Constants.coffeeY)
                 ForEach(Constants.mirrors, id: \.self) { mirror in
                     VolumeBlush()
                         .offset(x: mirror * Constants.blushX, y: Constants.blushY)
                 }
-                VolumeEyePairView(mood: mood)
+                VolumeEyePairView(.cup, mood: mood)
                     .offset(y: Constants.eyesY)
             }
+            .overlay {
+                accessory
+            }
+            .rotationEffect(.degrees(mood == .failed ? Constants.spillAngle : .zero))
+            .offset(y: mood == .failed ? Constants.spillLift : .zero)
             .background(alignment: .bottom) {
-                VolumeContactShadow(width: Constants.shadowWidth)
-                    .offset(x: Constants.shadowX, y: Constants.shadowY)
+                ZStack {
+                    VolumeContactShadow(width: Constants.shadowWidth)
+                        .offset(x: Constants.shadowX, y: Constants.shadowY)
+                    VolumeCoffeeSpill()
+                        .offset(x: Constants.spillX, y: Constants.spillY)
+                        .opacity(mood == .failed ? 1 : 0)
+                }
             }
         }
         .offset(x: Constants.shift)
@@ -76,6 +93,11 @@ private extension Constants {
         light: .init(red: 0.62, green: 0.42, blue: 0.27),
         base: .init(red: 0.42, green: 0.26, blue: 0.15),
         shade: .init(red: 0.25, green: 0.14, blue: 0.08)
+    )
+    static let empty: VolumeMaterial = .init(
+        light: .init(red: 0.9, green: 0.89, blue: 0.88),
+        base: .init(red: 0.8, green: 0.79, blue: 0.79),
+        shade: .init(red: 0.62, green: 0.61, blue: 0.63)
     )
     static let ceramicGloss: Double = 0.85
     static let rimGloss: Double = 0.6
@@ -103,4 +125,8 @@ private extension Constants {
     static let shadowWidth: CGFloat = 50
     static let shadowX: CGFloat = 4
     static let shadowY: CGFloat = 2.5
+    static let spillAngle: Double = 25
+    static let spillLift: CGFloat = -8
+    static let spillX: CGFloat = 24
+    static let spillY: CGFloat = 1
 }

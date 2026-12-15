@@ -9,9 +9,11 @@ import SwiftUI
 
 struct AccessoryView: View {
     let kind: AccessoryKind
+    let character: CharacterKind
 
-    init(_ kind: AccessoryKind) {
+    init(_ kind: AccessoryKind, for character: CharacterKind) {
         self.kind = kind
+        self.character = character
     }
 
     var body: some View {
@@ -32,8 +34,8 @@ struct AccessoryView: View {
             MustacheAccessory()
         case .flower:
             FlowerAccessory()
-        case .spoon:
-            SpoonAccessory()
+        case .custom:
+            CustomAccessoryView(character)
         }
     }
 }

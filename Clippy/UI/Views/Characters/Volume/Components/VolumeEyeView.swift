@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct VolumeEyeView: View {
-    let style: EyeStyle
+    let expression: VolumeEyeExpression
 
     var body: some View {
         VStack(spacing: Constants.browSpacing) {
@@ -37,6 +37,9 @@ struct VolumeEyeView: View {
                     pupil
                         .offset(style.pupilOffset)
                         .modifier(LookAroundModifier(isActive: style.looksAround))
+                    if expression.lid > .zero {
+                        eyelid
+                    }
                 }
                 .clipShape(.ellipse)
                 .overlay {
@@ -47,6 +50,22 @@ struct VolumeEyeView: View {
                 .modifier(BlinkModifier())
             }
         }
+    }
+
+    private var style: EyeStyle {
+        expression.style
+    }
+
+    private var eyelid: some View {
+        Rectangle()
+            .fill(.linearGradient(colors: [expression.lidColor, expression.lidColor.mix(with: Constants.inkColor, by: Constants.lidShade)], startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Constants.inkColor)
+                    .frame(height: Constants.lidLineWidth)
+            }
+            .frame(height: Constants.eyeSize.height * expression.lid)
+            .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var pupil: some View {
@@ -94,4 +113,6 @@ private extension Constants {
     static let smallSparkle: CGFloat = 1.5
     static let smallSparkleOffset: CGSize = .init(width: -1.7, height: 1.9)
     static let smallSparkleOpacity: Double = 0.85
+    static let lidShade: Double = 0.18
+    static let lidLineWidth: CGFloat = 1.4
 }

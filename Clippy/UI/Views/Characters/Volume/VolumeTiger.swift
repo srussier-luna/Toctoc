@@ -14,14 +14,7 @@ struct VolumeTiger: View {
         ZStack {
             VolumeContactShadow(width: Constants.shadowWidth)
                 .offset(y: Constants.shadowY)
-            VolumeShape(Capsule(), material: Constants.fur, gloss: Constants.furGloss)
-                .overlay(alignment: .top) {
-                    Capsule()
-                        .fill(Constants.stripeColor)
-                        .frame(height: Constants.tailTip)
-                }
-                .frame(width: Constants.tailSize.width, height: Constants.tailSize.height)
-                .rotationEffect(.degrees(Constants.tailAngle), anchor: .bottom)
+            VolumeTigerTail(material: Constants.fur, stripeColor: Constants.stripeColor, isWagging: mood == .working)
                 .offset(x: Constants.tailX, y: Constants.tailY)
             ForEach(Constants.mirrors, id: \.self) { mirror in
                 VolumeShape(Circle(), material: Constants.darkFur, gloss: Constants.furGloss)
@@ -31,7 +24,11 @@ struct VolumeTiger: View {
                             .fill(Constants.innerEarColor)
                             .frame(width: Constants.innerEarSize, height: Constants.innerEarSize)
                     }
-                    .offset(x: mirror * Constants.earX, y: Constants.earY)
+                    .scaleEffect(y: mood == .failed ? Constants.droopedEarScale : 1)
+                    .offset(
+                        x: mirror * (mood == .failed ? Constants.droopedEarX : Constants.earX),
+                        y: mood == .failed ? Constants.droopedEarY : Constants.earY
+                    )
             }
             VolumeShape(Ellipse(), material: Constants.fur, gloss: Constants.furGloss)
                 .frame(width: Constants.bodySize.width, height: Constants.bodySize.height)
@@ -65,7 +62,13 @@ struct VolumeTiger: View {
             }
             VolumeMuzzle(material: Constants.cream, nose: Constants.nose, whiskerColor: Constants.whiskerColor)
                 .offset(y: Constants.muzzleY)
-            VolumeEyePairView(mood: mood)
+            HappyEyeShape()
+                .stroke(Constants.stripeColor, style: .init(lineWidth: Constants.smileWidth, lineCap: .round))
+                .frame(width: Constants.smileSize.width, height: Constants.smileSize.height)
+                .rotationEffect(.degrees(Constants.smileAngle))
+                .offset(y: Constants.smileY)
+                .opacity(mood == .finished ? 1 : 0)
+            VolumeEyePairView(.tiger, mood: mood)
                 .offset(y: Constants.eyesY)
         }
         .frame(width: Constants.size.width, height: Constants.size.height)
@@ -107,15 +110,15 @@ private extension Constants {
     static let whiskerColor: Color = .init(white: 0.98).opacity(0.9)
     static let furGloss: Double = 0.35
     static let headGloss: Double = 0.45
-    static let tailSize: CGSize = .init(width: 6, height: 28)
-    static let tailTip: CGFloat = 7
-    static let tailAngle: Double = 28
     static let tailX: CGFloat = 14
     static let tailY: CGFloat = 12
     static let earSize: CGFloat = 13
     static let innerEarSize: CGFloat = 6
     static let earX: CGFloat = 19
     static let earY: CGFloat = -31
+    static let droopedEarX: CGFloat = 25
+    static let droopedEarY: CGFloat = -22
+    static let droopedEarScale: CGFloat = 0.7
     static let headSize: CGSize = .init(width: 54, height: 44)
     static let headY: CGFloat = -13
     static let bodySize: CGSize = .init(width: 44, height: 38)
@@ -145,6 +148,10 @@ private extension Constants {
     static let blushY: CGFloat = -5
     static let muzzleY: CGFloat = 0
     static let eyesY: CGFloat = -20
+    static let smileSize: CGSize = .init(width: 12, height: 5)
+    static let smileWidth: CGFloat = 1.8
+    static let smileAngle: Double = 180
+    static let smileY: CGFloat = 9
     static let shadowWidth: CGFloat = 46
     static let shadowY: CGFloat = 36
 }

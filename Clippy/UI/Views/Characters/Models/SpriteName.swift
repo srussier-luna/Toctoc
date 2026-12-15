@@ -12,13 +12,28 @@ struct SpriteName {
         text = "\(kind.rawValue)-\(style.rawValue)-\(Self.moodName(mood))"
     }
 
-    init(_ accessory: AccessoryKind, style: CharacterStyle) {
-        text = "\(accessory.rawValue)-\(style.rawValue)"
+    init(blinking kind: CharacterKind, style: CharacterStyle) {
+        text = "\(kind.rawValue)-\(style.rawValue)-\(Constants.blinkName)"
+    }
+
+    init(_ accessory: AccessoryKind, for character: CharacterKind, style: CharacterStyle) {
+        switch accessory {
+        case .custom: text = "\(accessory.rawValue)-\(character.rawValue)-\(style.rawValue)"
+        default: text = "\(accessory.rawValue)-\(style.rawValue)"
+        }
     }
 
     private static func moodName(_ mood: Mood) -> String {
         switch mood {
-        case .idle, .working, .finished, .waiting, .failed: "idle"
+        case .idle: "idle"
+        case .working: "working"
+        case .finished: "finished"
+        case .waiting: "waiting"
+        case .failed: "failed"
         }
     }
+}
+
+private extension Constants {
+    static let blinkName: String = "blink"
 }

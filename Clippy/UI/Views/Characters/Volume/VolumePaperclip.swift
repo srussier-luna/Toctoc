@@ -33,7 +33,7 @@ struct VolumePaperclip: View {
                     PaperclipShape()
                         .stroke(style: .init(lineWidth: Constants.wireWidth, lineCap: .round, lineJoin: .round))
                 }
-            VolumeEyePairView(mood: mood)
+            VolumeEyePairView(.paperclip, mood: mood)
                 .padding(.top, Constants.eyesTop)
                 .offset(x: Constants.eyesShift)
         }
