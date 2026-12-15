@@ -18,6 +18,7 @@ struct ClippyApp: App {
         Settings {
             SettingsView(store: appDelegate.character)
         }
+        StyleComparisonWindow(store: appDelegate.character)
     }
 }
 

@@ -22,6 +22,14 @@ struct CharacterStorage {
         defaults.string(forKey: Constants.accessoryKey).flatMap(AccessoryKind.init(rawValue:))
     }
 
+    func loadStyle() -> CharacterStyle? {
+        let rawValue: String? = defaults.string(forKey: Constants.styleKey)
+        if rawValue == Constants.cartoonStyleRawValue {
+            return .doodle
+        }
+        return rawValue.flatMap(CharacterStyle.init(rawValue:))
+    }
+
     func save(_ kind: CharacterKind) {
         defaults.set(kind.rawValue, forKey: Constants.characterKey)
     }
@@ -29,9 +37,15 @@ struct CharacterStorage {
     func save(_ accessory: AccessoryKind?) {
         defaults.set(accessory?.rawValue, forKey: Constants.accessoryKey)
     }
+
+    func save(_ style: CharacterStyle) {
+        defaults.set(style.rawValue, forKey: Constants.styleKey)
+    }
 }
 
 private extension Constants {
     static let characterKey: String = "character"
     static let accessoryKey: String = "accessory"
+    static let styleKey: String = "style"
+    static let cartoonStyleRawValue: String = "cartoon"
 }

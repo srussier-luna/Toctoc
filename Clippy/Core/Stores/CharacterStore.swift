@@ -21,6 +21,11 @@ final class CharacterStore {
             storage.save(accessory)
         }
     }
+    var style: CharacterStyle {
+        didSet {
+            storage.save(style)
+        }
+    }
 
     @ObservationIgnored private let storage: CharacterStorage
 
@@ -32,6 +37,7 @@ final class CharacterStore {
         self.storage = storage
         kind = storage.load() ?? Constants.defaultKind
         accessory = storage.loadAccessory()
+        style = storage.loadStyle() ?? .original
         dropUnavailableAccessory()
     }
 

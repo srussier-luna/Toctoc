@@ -25,6 +25,7 @@ struct ClippyView: View {
         Button(action: openClaude) {
             CharacterView(character.kind, mood: store.mood)
                 .accessory(character.accessory)
+                .style(character.style)
         }
         .buttonStyle(.plain)
         .highPriorityGesture(

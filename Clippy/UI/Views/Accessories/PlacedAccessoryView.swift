@@ -10,18 +10,32 @@ import SwiftUI
 struct PlacedAccessoryView: View {
     let accessory: AccessoryKind?
     let character: CharacterKind
+    let style: CharacterStyle
 
-    init(_ accessory: AccessoryKind?, on character: CharacterKind) {
+    init(_ accessory: AccessoryKind?, on character: CharacterKind, style: CharacterStyle) {
         self.accessory = accessory
         self.character = character
+        self.style = style
     }
 
     var body: some View {
         if let accessory, let placement = AccessoryPlacement(character: character, accessory: accessory) {
-            AccessoryView(accessory)
+            styledAccessory(accessory)
                 .scaleEffect(placement.scale)
                 .rotationEffect(.degrees(placement.angle))
                 .offset(placement.offset)
+        }
+    }
+
+    @ViewBuilder
+    private func styledAccessory(_ accessory: AccessoryKind) -> some View {
+        switch style {
+        case .original:
+            AccessoryView(accessory)
+        case .pixelArt, .doodle:
+            SpriteAccessoryView(accessory, style: style)
+        case .threeDimensional:
+            VolumeAccessoryView(accessory)
         }
     }
 }

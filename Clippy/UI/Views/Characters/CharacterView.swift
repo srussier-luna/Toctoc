@@ -12,6 +12,7 @@ struct CharacterView: View {
     let mood: Mood
 
     private var accessory: AccessoryKind?
+    private var style: CharacterStyle = .original
 
     init(_ kind: CharacterKind, mood: Mood) {
         self.kind = kind
@@ -19,6 +20,29 @@ struct CharacterView: View {
     }
 
     var body: some View {
+        styledCharacter
+            .shadow(color: .black.opacity(Constants.shadowOpacity), radius: Constants.shadowRadius, y: Constants.shadowOffset)
+            .modifier(MoodMotionModifier(mood: mood))
+            .phaseAnimator(Constants.hop, trigger: mood) { view, offset in
+                view.offset(y: mood == .finished ? offset : .zero)
+            } animation: { _ in
+                .spring(duration: Constants.hopDuration, bounce: Constants.hopBounce)
+            }
+    }
+
+    @ViewBuilder
+    private var styledCharacter: some View {
+        switch style {
+        case .original:
+            originalCharacter
+        case .pixelArt, .doodle:
+            SpriteCharacter(kind, style: style, mood: mood) { placedAccessory }
+        case .threeDimensional:
+            VolumeCharacter(kind, mood: mood) { placedAccessory }
+        }
+    }
+
+    private var originalCharacter: some View {
         Group {
             switch kind {
             case .paperclip:
@@ -41,17 +65,10 @@ struct CharacterView: View {
                     .overlay { placedAccessory }
             }
         }
-        .shadow(color: .black.opacity(Constants.shadowOpacity), radius: Constants.shadowRadius, y: Constants.shadowOffset)
-        .modifier(MoodMotionModifier(mood: mood))
-        .phaseAnimator(Constants.hop, trigger: mood) { view, offset in
-            view.offset(y: mood == .finished ? offset : .zero)
-        } animation: { _ in
-            .spring(duration: Constants.hopDuration, bounce: Constants.hopBounce)
-        }
     }
 
     private var placedAccessory: PlacedAccessoryView {
-        .init(accessory, on: kind)
+        .init(accessory, on: kind, style: style)
     }
 }
 
@@ -59,6 +76,12 @@ extension CharacterView {
     func accessory(_ accessory: AccessoryKind?) -> Self {
         var copy: Self = self
         copy.accessory = accessory
+        return copy
+    }
+
+    func style(_ style: CharacterStyle) -> Self {
+        var copy: Self = self
+        copy.style = style
         return copy
     }
 }
